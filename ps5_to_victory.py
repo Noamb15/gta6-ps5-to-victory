@@ -208,16 +208,34 @@ def read_ps5_saves(tool, path):
       - the autosave:  sdimg_sce_sdmemory/memory.dat  (a 2 MB file; the save is at its start)
       - backup copies: sdimg_sce_bu_* (used only if the main copy is missing or damaged)
     The slot name (SARC0000, SARC0015, ...) is read from inside each save, so any number of
-    slots works. Returns {slot name: [(label, raw), ...]} with the best copy first."""
-    found = {}
+    slots works. Returns ({slot name: [(label, raw), ...]} with the best copy first, [notes]).
+    Notes explain files that look like GTA VI saves but can't be used, so nothing is ignored silently."""
+    found, notes = {}, []
     for name, data in iter_files(path):
+        short = name.replace("\\", "/").split("/")[-1].split("!")[-1]
+        if data[:4] == b"JSAV" or data.lstrip(b"\xef\xbb\xbf \r\n\t")[:19] == b'{"CodeSaveBlocks":[':
+            notes.append("%s is save data that was already fully decrypted (JSAV/JSON). This tool needs the\n"
+                         "    zip straight from your PS5 save tool (for example Garlic Save Manager)." % short)
+            continue
         if data[:4] != b"ASAV" or len(data) < HDR:
             continue
         try:
             hdr = tool.parse_header(data)
         except Exception:
             continue
-        if not (hdr["slot"].startswith("SARC") and hdr["version"] == 1 and hdr["flags"] == 0x180):
+        if not hdr["slot"].startswith("SARC"):
+            continue                                          # Player / settings files: not needed
+        if hdr["version"] == 2:
+            notes.append("%s (%s) is already an Xbox/Victory save, not a PS5 save." % (short, hdr["slot"]))
+            continue
+        if hdr["version"] != 1:
+            notes.append("%s (%s) uses save format version %d, which this tool does not know yet\n"
+                         "    (maybe a newer game update). Please open an issue on GitHub."
+                         % (short, hdr["slot"], hdr["version"]))
+            continue
+        if hdr["flags"] != 0x180:
+            notes.append("%s (%s) has unusual save flags 0x%X, which this tool does not know.\n"
+                         "    Please open an issue on GitHub." % (short, hdr["slot"], hdr["flags"]))
             continue
         norm = name.replace("\\", "/")
         is_backup = "sce_bu" in norm                         # PS5 backup copies live in sdimg_sce_bu_*
@@ -225,13 +243,17 @@ def read_ps5_saves(tool, path):
         found.setdefault(hdr["slot"], []).append(((not is_backup, hdr["timestamp"]), label, data))
     for slot in found:
         found[slot].sort(key=lambda c: c[0], reverse=True)   # main copy first, then newest
+    notes = sorted(set(notes))
+    if not found and notes:
+        raise UserError("No PS5 story saves this tool can use were found in:\n  %s\n\n- %s"
+                        % (path, "\n- ".join(notes)))
     if not found:
         raise UserError(
             "No PS5 GTA VI story saves (SARC files) were found in:\n  %s\n\n"
             "Make sure it is the save AFTER decrypting it with a PS5 save tool\n"
             "(for example Garlic Save Manager). You should see folders like\n"
             "'sdimg_SAVEDATASARC0000' with a file called 'SARC0000' inside." % path)
-    return {slot: [(label, data) for _, label, data in found[slot]] for slot in sorted(found)}
+    return {slot: [(label, data) for _, label, data in found[slot]] for slot in sorted(found)}, notes
 
 
 def read_victory_export(path):
@@ -328,6 +350,10 @@ def free_name(path):
 
 
 def main(argv):
+    try:   # mission names can be in any language; never crash a console that can't show them
+        sys.stdout.reconfigure(errors="replace")
+    except Exception:
+        pass
     print("GTA VI  PS5 save -> Victory import zip\n")
     if len(argv) in (3, 4):
         ps5_path, export_path = argv[1], argv[2]
@@ -358,8 +384,11 @@ def run(ps5_path, export_path, out_path, log=print):
     log("  OK (%d slots checked)\n" % n)
 
     log("Reading PS5 save: %s" % ps5_path)
-    ps5 = read_ps5_saves(tool, ps5_path)
-    log("  found %d story save(s)\n" % len(ps5))
+    ps5, notes = read_ps5_saves(tool, ps5_path)
+    log("  found %d story save(s)" % len(ps5))
+    for n in notes:
+        log("  note: " + n)
+    log("")
 
     slots, skipped = [], []
     log("Converting:")
@@ -371,7 +400,7 @@ def run(ps5_path, export_path, out_path, log=print):
                 log("  %s  copy '%s' is damaged (%s), trying the next copy..." % (name, label, e))
                 continue
             when = time.strftime("%Y-%m-%d %H:%M", time.localtime(hdr["timestamp"]))
-            title = hdr["title"].encode("ascii", "replace").decode("ascii")
+            title = hdr["title"]
             log("  %s  %s  %-32s  OK  (from %s)" % (name, when, title, label))
             slots.append((name, f0))
             break
@@ -379,7 +408,11 @@ def run(ps5_path, export_path, out_path, log=print):
             log("  %s  SKIPPED: no undamaged copy of this save was found" % name)
             skipped.append(name)
     if not slots:
-        raise UserError("None of the PS5 saves could be converted, so no zip was made.")
+        raise UserError("None of the PS5 saves could be converted, so no zip was made.\n\n"
+                        "If your saves are not damaged, they may come from a game region or update this tool\n"
+                        "does not support yet. Please open an issue on GitHub with the messages above.")
+    if skipped:
+        log("\nNote: if a save was skipped but works on your PS5, please open an issue on GitHub.")
 
     write_import_zip(out_path, root, entries, slots)
     log("\n%d save(s) converted%s." % (len(slots), ", %d skipped: %s" % (len(skipped), ", ".join(skipped))

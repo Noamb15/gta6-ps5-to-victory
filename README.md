@@ -5,7 +5,8 @@ Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series bu
 You give it your decrypted PS5 save. It gives you a `.zip` that Victory's **Import** button accepts.
 
 > Tested and working: real PS5 story saves were converted and loaded in Victory with game build 1.0.2.1.
-> Also tested with: only the autosave, a single save, 13 saves, only PS5 backup copies, damaged saves, and the Garlic zip as-is.
+> Also tested with: only the autosave, a single save, 13 saves, only PS5 backup copies, damaged saves, the Garlic zip as-is,
+> and mission names in other languages. Anything it doesn't recognize is reported clearly, and it never writes a broken save.
 
 ---
 
@@ -94,6 +95,10 @@ If a save is damaged and has no backup, that one save is skipped (it tells you w
 | Message | What to do |
 |---|---|
 | `No PS5 GTA VI story saves (SARC files) were found` | The save is still locked by the PS5. Decrypt it with a PS5 save tool first. |
+| `already fully decrypted (JSAV/JSON)` | You gave it the output of another save tool. Use the zip straight from your PS5 save tool. |
+| `already an Xbox/Victory save` | That's a Victory save, not a PS5 one. Choose your PS5 save. |
+| `uses save format version N` / `unusual save flags` | Your save comes from a game update this tool doesn't know yet. Please open an issue. |
+| `may come from a game region or update this tool does not support yet` | Every save failed its checks. Please open an issue with the messages. |
 | `does not look like a Victory save export` | Use the zip from Victory's **Export** button, not some other zip. |
 | `The Victory export uses a save layout this tool does not know` | Victory or the game changed its save format. The tool stops so nothing breaks. Please open an issue. |
 | `Python is not installed` | Install Python (see above) and tick "Add python.exe to PATH". |
