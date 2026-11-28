@@ -262,63 +262,97 @@ ZIP_ROOT = "saves/%s/%s/" % (VICTORY_USER, VICTORY_SCID)
 OUT_NAME = "PS5 save for Victory import.zip"
 
 
-def victory_save_folders():
-    """Where Victory may keep this PC's GTA VI saves (the first one that exists is used)."""
-    bases = []
+def victory_save_folder():
+    """Victory's GTA VI save folder on this PC, or None. A set VICTORY_DATA_DIR or VICTORY_HOME
+    wins over the default %LOCALAPPDATA%\\victory, like in Victory itself."""
     if os.environ.get("VICTORY_DATA_DIR"):
-        bases.append(os.environ["VICTORY_DATA_DIR"])
-    if os.environ.get("VICTORY_HOME"):
-        bases.append(os.path.join(os.environ["VICTORY_HOME"], "data"))
-    if os.environ.get("LOCALAPPDATA"):
-        bases.append(os.path.join(os.environ["LOCALAPPDATA"], "victory", "data"))
-    return [os.path.join(b, TITLE_ID, "saves", VICTORY_USER, VICTORY_SCID) for b in bases]
+        base = os.environ["VICTORY_DATA_DIR"]
+    elif os.environ.get("VICTORY_HOME"):
+        base = os.path.join(os.environ["VICTORY_HOME"], "data")
+    elif os.environ.get("LOCALAPPDATA"):
+        base = os.path.join(os.environ["LOCALAPPDATA"], "victory", "data")
+    else:
+        return None
+    folder = os.path.join(base, TITLE_ID, "saves", VICTORY_USER, VICTORY_SCID)
+    return folder if os.path.isdir(folder) else None
+
+
+def read_container(folder, slot, tries=4, wait=0.5):
+    """The newest complete, self-consistent version of one Victory save container, as
+    (version folder, {file name: bytes}), or None.
+    The game is often running while this tool runs, so Victory may be writing a save right now:
+    an unfinished newest version is retried for a moment, then the previous complete one is used."""
+    name = slot.split("~")[0]
+    versions = sorted((v for v in os.listdir(os.path.join(folder, slot)) if v[:1] == "v" and v[1:].isdigit()),
+                      key=lambda v: int(v[1:]), reverse=True)
+    for i, ver in enumerate(versions):
+        attempts = tries if i == 0 else 1
+        for attempt in range(attempts):
+            d = os.path.join(folder, slot, ver)
+            try:
+                files = {fn: open(os.path.join(d, fn), "rb").read()
+                         for fn in sorted(os.listdir(d)) if os.path.isfile(os.path.join(d, fn))}
+            except OSError:
+                files = {}
+            if (all(k in files for k in ("0", "1", "manifest")) and files["1"] == build_header_file(files["0"])
+                    and files["manifest"] == build_manifest(name)):
+                return ver, files
+            if attempt < attempts - 1:
+                time.sleep(wait)
+    return None
 
 
 def read_victory_profile(log=print):
-    """This PC's Victory profile (the 'Player' save), so the import keeps it: Victory replaces the
-    whole saves folder on import, and without it the game would start a fresh profile.
-    It also checks that Victory still uses the slot layout this tool writes.
-    Returns (folder name, version folder, {file: bytes}) or None."""
-    for folder in victory_save_folders():
-        if not os.path.isdir(folder):
+    """Everything in this PC's Victory save that is not a story save, so the import keeps it.
+    Victory replaces the whole saves folder on import (it keeps only the game settings), so the
+    profile ('Player') and any other non-story container are carried over unchanged.
+    Reading them also proves that Victory still uses the slot layout this tool writes.
+    Returns [(folder name, version folder, {file name: bytes}), ...]."""
+    folder = victory_save_folder()
+    if not folder:
+        log("No Victory saves found on this PC: the game makes a new profile after the import.")
+        return []
+    keep, good, bad = [], 0, []
+    for slot in sorted(os.listdir(folder)):
+        if "~" not in slot or not os.path.isdir(os.path.join(folder, slot)):
             continue
-        checked, player = 0, None
-        for slot in sorted(os.listdir(folder)):
-            name = slot.split("~")[0]
-            if "~" not in slot or name.startswith("SettingsProfileSettings"):
-                continue
-            versions = [v for v in os.listdir(os.path.join(folder, slot)) if v[:1] == "v" and v[1:].isdigit()]
-            if not versions:
-                continue
-            ver = max(versions, key=lambda v: int(v[1:]))
-            try:
-                files = {fn: open(os.path.join(folder, slot, ver, fn), "rb").read() for fn in ("0", "1", "manifest")}
-            except OSError:
-                continue
-            if (slot != slot_folder(name) or files["1"] != build_header_file(files["0"])
-                    or files["manifest"] != build_manifest(name)):
-                raise UserError("Victory's saves use a layout this tool does not know (%s).\n"
-                                "Stopping so nothing gets broken. Please open an issue on GitHub." % slot)
-            checked += 1
-            if name == "Player":
-                player = (slot, ver, files)
-        if player:
-            log("Victory profile found (%d of your Victory saves checked)." % checked)
-            return player
-    log("No Victory profile found on this PC: the game makes a new one after the import.")
-    return None
+        name = slot.split("~")[0]
+        if name.startswith("SettingsProfileSettings"):
+            continue                                  # Victory keeps the game settings itself
+        got = read_container(folder, slot) if slot == slot_folder(name) else None
+        if got is None:
+            bad.append(slot)
+            continue
+        good += 1
+        if not name.startswith("SARC"):               # story saves are replaced by the PS5 ones
+            keep.append((slot, got[0], got[1]))
+    if bad and not good:
+        raise UserError("Victory's saves use a layout this tool does not know (%s).\n"
+                        "Stopping so nothing gets broken. Please open an issue on GitHub." % ", ".join(bad))
+    lost = [s for s in bad if not s.startswith("SARC")]
+    if lost:
+        raise UserError("Could not read your Victory profile (%s) cleanly.\n"
+                        "If the game is saving right now, wait a few seconds and try again.\n"
+                        "Stopping so your profile isn't lost. If it keeps happening, please open an issue on GitHub."
+                        % ", ".join(s.split("~")[0] for s in lost))
+    for s in bad:
+        log("note: your old Victory save %s looks damaged; it is replaced by the import anyway." % s.split("~")[0])
+    if keep:
+        log("Keeping your Victory profile: %s" % ", ".join("%s (%s)" % (s.split("~")[0], v) for s, v, _ in keep))
+    else:
+        log("No Victory profile found on this PC: the game makes a new one after the import.")
+    return keep
 
 
 # ----------------------------------------------------------------------------------------------
 # Output
 # ----------------------------------------------------------------------------------------------
-def write_import_zip(out_path, slots, player=None):
+def write_import_zip(out_path, slots, keep=()):
     """The zip Victory's F1 > IMPORT SAVE reads: saves/<player>/<title>/<slot>/v1/{0,1,manifest}.
     No 'storage' folder, so Victory keeps the player's own."""
     files = []
-    if player:
-        slot, ver, data = player
-        files += [("%s%s/%s/%s" % (ZIP_ROOT, slot, ver, fn), data[fn]) for fn in ("0", "1", "manifest")]
+    for slot, ver, data in keep:                   # Victory profile, unchanged
+        files += [("%s%s/%s/%s" % (ZIP_ROOT, slot, ver, fn), data[fn]) for fn in sorted(data)]
     for name, f0 in slots:
         base = "%s%s/v1/" % (ZIP_ROOT, slot_folder(name))
         files += [(base + "0", f0), (base + "1", build_header_file(f0)), (base + "manifest", build_manifest(name))]
@@ -421,9 +455,9 @@ def run(ps5_path, target, log=print):
         log("\nNote: if a save was skipped but works on your PS5, please open an issue on GitHub.")
     log("")
 
-    player = read_victory_profile(log)
+    keep = read_victory_profile(log)
     out_path = output_path(target)
-    write_import_zip(out_path, slots, player)
+    write_import_zip(out_path, slots, keep)
     log("\n%d save(s) converted%s." % (len(slots), ", %d skipped: %s" % (len(skipped), ", ".join(skipped))
                                           if skipped else ""))
     log("\nDone! Your import file is:\n  %s\n" % out_path)

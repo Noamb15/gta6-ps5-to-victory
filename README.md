@@ -76,7 +76,12 @@ python ps5_to_victory.py <ps5 save zip/folder/file> [where to save: a folder or 
 | Your Victory profile (`Player`), so it isn't reset | **this PC's Victory saves**, found on its own. If there are none, the game makes a new profile. |
 
 **Your game settings stay as they are:** Victory never imports game settings, and the zip has no `storage` folder.
-**Your old Victory saves aren't lost:** an import replaces them, but Victory first zips them into `Saves` as "backup before import".
+
+**Already played on Victory?** That's fine, it's the normal case (start the game at least once before converting).
+Your Victory story saves are **replaced** by your PS5 ones, because Victory's import swaps the whole saves folder.
+They aren't lost: Victory first zips them into `Saves` as **"backup before import …"**, and you can import that zip again any time.
+Your Victory **profile** is kept, even if the game is saving at that moment (it waits and uses the last complete copy).
+
 ### Any number of saves works
 
 It doesn't matter if you have 1 save, 10 saves, or only the autosave. The tool finds every story save on its own:
