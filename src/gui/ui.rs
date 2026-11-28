@@ -43,6 +43,7 @@ pub const WARN_TITLE: Color32 = Color32::from_rgb(0xFF, 0xCF, 0x70);
 pub const WARN_TEXT: Color32 = Color32::from_rgb(0xE9, 0xC8, 0x8A);
 pub const LINK: Color32 = Color32::from_rgb(0x8F, 0xB0, 0xFF);
 pub const X_URL: &str = "https://x.com/BusiNoam";
+pub const REPO_URL: &str = "https://github.com/Noamb15/gta6-ps5-to-victory";
 
 /// Opens a web page in the default browser (the standard Windows way, with a fallback).
 /// With GTA6SAVE_OPEN_LOG set (tests), the address is written to that file instead.
@@ -75,6 +76,10 @@ fn shell_open(url: &str) -> bool {
 #[cfg(not(windows))]
 fn shell_open(_url: &str) -> bool {
     false
+}
+
+pub fn black(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("black".into()))
 }
 
 pub fn semibold(size: f32) -> FontId {
@@ -225,11 +230,37 @@ pub struct Look {
     pub title: &'static str,
     pub subtitle: &'static str,
     pub chip: &'static str,
-    pub banner: Option<(&'static str, &'static str)>,
+    /// a note at the top: title, text, and whether it is a warning (amber) or good news (green)
+    pub banner: Option<(&'static str, &'static str, bool)>,
     pub go_text: &'static str,
     pub steps: Vec<(&'static str, &'static str)>,
     /// 64x64 RGBA pixels for the window's title bar icon
     pub icon: &'static [u8],
+    pub theme: Theme,
+}
+
+/// One app's look: its artwork (embedded PNGs) and colors.
+#[derive(Clone, Copy)]
+pub struct Theme {
+    pub background: &'static [u8],
+    pub header: &'static [u8],
+    pub card: Color32,
+    pub card_line: Color32,
+    pub done_line: Color32,
+    pub badge: Color32,
+    pub done_badge: Color32,
+    pub field: Color32,
+    pub field_line: Color32,
+    pub button: Color32,
+    pub button_line: Color32,
+    /// the Convert button's gradient (left, right)
+    pub go: (Color32, Color32),
+    /// the direction chip: fill, outline, text
+    pub chip: (Color32, Color32, Color32),
+    pub subtitle: Color32,
+    pub hint: Color32,
+    pub link: Color32,
+    pub footer: Color32,
 }
 
 /// A finished conversion: (zip, saves converted, skipped slots).
@@ -284,6 +315,7 @@ pub struct Shell<C: Converter> {
     out_path: Option<PathBuf>,
     shot: Shot,
     shot_rx: Option<mpsc::Receiver<()>>,
+    tex: Option<Textures>,
 }
 
 impl<C: Converter> Shell<C> {
@@ -304,6 +336,7 @@ impl<C: Converter> Shell<C> {
             out_path: None,
             shot,
             shot_rx: None,
+            tex: None,
         }
     }
 
@@ -507,72 +540,120 @@ impl<C: Converter> Shell<C> {
             }
         }
 
-        // footer: "Made by Noamb15", always visible at the bottom; opens Noamb15's X account
+        // background art over the whole window
+        let tex = self.textures(&ctx);
+        paint_cover(ui.painter(), &tex.bg, ui.max_rect());
+        let th = self.look.theme;
+
+        // footer, always visible at the bottom: "Made by Noamb15" (opens Noamb15's X account) and the GitHub link
+        let (link, footer) = (th.link, th.footer);
         egui::Panel::bottom("made-by")
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::new().fill(Color32::from_rgb(0x0B, 0x0E, 0x13)).inner_margin(Margin::symmetric(16, 8)))
+            .frame(egui::Frame::new().fill(footer).inner_margin(Margin::symmetric(16, 8)))
             .show(ui, |ui| {
-                ui.vertical_centered(|ui| {
-                    let id = ui.make_persistent_id("made-by-link");
-                    let hovered = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-                    let mut text = RichText::new("Made by Noamb15  ·  @BusiNoam on X").size(12.5).color(if hovered { LINK } else { Color32::from_rgb(0x8A, 0x9A, 0xC8) });
-                    if hovered {
-                        text = text.underline();
-                    }
-                    let r = ui
-                        .add(egui::Button::new(text).frame(false))
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text("Open @BusiNoam on X");
-                    let now = r.hovered();
-                    if now != hovered {
-                        ui.ctx().data_mut(|d| d.insert_temp(id, now));
-                        ui.ctx().request_repaint();
-                    }
-                    if r.clicked() {
-                        open_url(X_URL);
+                // two links side by side, centered: Noamb15 on X, and this project on GitHub
+                let links = [
+                    ("made-by-link", "Made by Noamb15  ·  @BusiNoam on X", X_URL, "Open @BusiNoam on X"),
+                    ("repo-link", "GitHub: Noamb15/gta6-ps5-to-victory", REPO_URL, "Open this project on GitHub"),
+                ];
+                let sep = "|";
+                let font = semibold(13.0);
+                let gap = ui.spacing().item_spacing.x;
+                let pad = ui.spacing().button_padding.x * 2.0;
+                let width = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), link).size().x;
+                let total = links.iter().map(|l| width(l.1) + pad).sum::<f32>() + width(sep) + 2.0 * gap;
+                ui.horizontal(|ui| {
+                    ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
+                    for (k, (key, label, url, tip)) in links.iter().enumerate() {
+                        if k > 0 {
+                            ui.label(RichText::new(sep).font(font.clone()).color(link.gamma_multiply(0.5)));
+                        }
+                        let id = ui.make_persistent_id(*key);
+                        let hovered = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+                        let mut text = RichText::new(*label).font(font.clone()).color(if hovered { Color32::WHITE } else { link });
+                        if hovered {
+                            text = text.underline();
+                        }
+                        let r = ui.add(egui::Button::new(text).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(*tip);
+                        let now = r.hovered();
+                        if now != hovered {
+                            ui.ctx().data_mut(|d| d.insert_temp(id, now));
+                            ui.ctx().request_repaint();
+                        }
+                        if r.clicked() {
+                            open_url(url);
+                        }
                     }
                 });
             });
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(BG).inner_margin(Margin::symmetric(26, 20)))
+            .frame(egui::Frame::NONE.inner_margin(Margin::symmetric(26, 20)))
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.content(ui, &ctx));
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.content(ui, &ctx, &tex));
             });
     }
 
-    fn content(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    fn textures(&mut self, ctx: &egui::Context) -> Textures {
+        if self.tex.is_none() {
+            let th = self.look.theme;
+            let load = |name: &str, png: &[u8]| {
+                let img = decode_png(png).unwrap_or_else(|| egui::ColorImage::filled([2, 2], BG));
+                ctx.load_texture(name, img, egui::TextureOptions::LINEAR)
+            };
+            let (a, b) = th.go;
+            let go: Vec<Color32> = (0..256).map(|i| lerp_color(a, b, i as f32 / 255.0)).collect();
+            let go_img = egui::ColorImage::new([256, 1], go);
+            self.tex = Some(Textures {
+                bg: load("background", th.background),
+                header: load("header", th.header),
+                go: ctx.load_texture("go", go_img, egui::TextureOptions::LINEAR),
+            });
+        }
+        self.tex.clone().unwrap()
+    }
+
+    fn content(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, tex: &Textures) {
+        let th = self.look.theme;
         ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
-        // header
+        // header: the logo-style title art, the subtitle and the direction chip
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(RichText::new(self.look.title).font(semibold(27.0)).color(TITLE));
-                ui.label(RichText::new(self.look.subtitle).size(14.0).color(Color32::from_rgb(0x98, 0xA2, 0xB3)));
+                ui.spacing_mut().item_spacing.y = 4.0;
+                let hs = tex.header.size_vec2();
+                let w = (ui.available_width() - 150.0).clamp(260.0, 470.0);
+                ui.add(egui::Image::new((tex.header.id(), Vec2::new(w, w * hs.y / hs.x))));
+                ui.label(RichText::new(self.look.subtitle).font(semibold(14.5)).color(th.subtitle));
             });
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                let (fill, line, text) = th.chip;
                 egui::Frame::new()
-                    .fill(Color32::from_rgb(0x1C, 0x22, 0x30))
-                    .stroke(Stroke::new(1.0, Color32::from_rgb(0x2A, 0x35, 0x50)))
-                    .corner_radius(CornerRadius::same(10))
-                    .inner_margin(Margin::symmetric(10, 3))
-                    .show(ui, |ui| ui.label(RichText::new(self.look.chip).font(semibold(12.0)).color(Color32::from_rgb(0x9D, 0xB4, 0xFF))));
+                    .fill(fill)
+                    .stroke(Stroke::new(1.5, line))
+                    .corner_radius(CornerRadius::same(12))
+                    .inner_margin(Margin::symmetric(12, 4))
+                    .show(ui, |ui| ui.label(RichText::new(self.look.chip).font(black(12.5)).color(text)));
             });
         });
-        ui.add_space(4.0);
+        ui.add_space(6.0);
 
-        if let Some((t, x)) = self.look.banner {
+        if let Some((t, x, warn)) = self.look.banner {
+            let (fill, line, title, text) = if warn {
+                (Color32::from_rgba_unmultiplied(0x2A, 0x1A, 0x08, 230), Color32::from_rgb(0xFF, 0xB1, 0x3D), WARN_TITLE, WARN_TEXT)
+            } else {
+                (Color32::from_rgba_unmultiplied(0x06, 0x26, 0x22, 230), Color32::from_rgb(0x19, 0xE6, 0xC1), Color32::from_rgb(0x6D, 0xF5, 0xD2), Color32::from_rgb(0xD8, 0xF5, 0xEE))
+            };
             egui::Frame::new()
-                .fill(WARN_BG)
-                .stroke(Stroke::new(1.0, WARN_LINE))
+                .fill(fill)
+                .stroke(Stroke::new(1.5, line))
                 .corner_radius(CornerRadius::same(12))
                 .inner_margin(Margin::symmetric(16, 12))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 3.0;
-                    ui.label(RichText::new(t).font(semibold(14.5)).color(WARN_TITLE));
-                    ui.label(RichText::new(x).size(13.0).color(WARN_TEXT));
+                    ui.label(RichText::new(t).font(black(14.5)).color(title));
+                    ui.add(egui::Label::new(RichText::new(x).size(13.0).color(text)).wrap());
                 });
         }
 
@@ -584,36 +665,36 @@ impl<C: Converter> Shell<C> {
             let done = !value.is_empty();
             let mut clicked = false;
             egui::Frame::new()
-                .fill(CARD)
-                .stroke(Stroke::new(1.0, if done { DONE_LINE } else { CARD_LINE }))
-                .corner_radius(CornerRadius::same(14))
+                .fill(th.card)
+                .stroke(Stroke::new(if done { 2.0 } else { 1.5 }, if done { th.done_line } else { th.card_line }))
+                .corner_radius(CornerRadius::same(16))
                 .inner_margin(Margin::symmetric(16, 14))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal_top(|ui| {
-                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(30.0), egui::Sense::hover());
-                        ui.painter().circle_filled(rect.center(), 15.0, if done { GREEN } else { Color32::from_rgb(0x23, 0x2A, 0x36) });
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(32.0), egui::Sense::hover());
+                        ui.painter().circle(rect.center(), 16.0, if done { th.done_badge } else { th.badge }, Stroke::new(1.5, Color32::from_white_alpha(70)));
                         ui.painter().text(
                             rect.center(),
                             egui::Align2::CENTER_CENTER,
                             if done { "✓".to_string() } else { (i + 1).to_string() },
-                            FontId::proportional(15.0),
-                            if done { Color32::WHITE } else { Color32::from_rgb(0xC8, 0xD0, 0xDC) },
+                            black(15.0),
+                            Color32::WHITE,
                         );
                         ui.add_space(6.0);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
-                            ui.label(RichText::new(*title).font(semibold(15.5)).color(Color32::from_rgb(0xF1, 0xF3, 0xF7)));
-                            ui.add(egui::Label::new(RichText::new(*hint).size(13.0).color(MUTED)).wrap());
+                            ui.label(RichText::new(*title).font(black(15.5)).color(Color32::WHITE));
+                            ui.add(egui::Label::new(RichText::new(*hint).size(13.0).color(th.hint)).wrap());
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
-                                let bw = 96.0;
+                                let bw = 100.0;
                                 let w = ui.available_width() - bw - 8.0;
                                 let mut shown = if done { value.clone() } else { "Not chosen yet".to_string() };
                                 egui::Frame::new()
-                                    .fill(FIELD)
-                                    .stroke(Stroke::new(1.0, CARD_LINE))
-                                    .corner_radius(CornerRadius::same(8))
+                                    .fill(th.field)
+                                    .stroke(Stroke::new(1.0, th.field_line))
+                                    .corner_radius(CornerRadius::same(9))
                                     .inner_margin(Margin::symmetric(10, 7))
                                     .show(ui, |ui| {
                                         ui.set_width(w - 20.0);
@@ -622,16 +703,16 @@ impl<C: Converter> Shell<C> {
                                                 .interactive(false)
                                                 .frame(egui::Frame::NONE)
                                                 .desired_width(w - 20.0)
-                                                .text_color(if done { Color32::from_rgb(0xC9, 0xD1, 0xDD) } else { Color32::from_rgb(0x5F, 0x68, 0x78) }),
+                                                .text_color(if done { Color32::from_rgb(0xF2, 0xF2, 0xF8) } else { Color32::from_white_alpha(110) }),
                                         )
                                         .on_hover_text(&value);
                                     });
-                                let b = egui::Button::new(RichText::new("Choose...").size(13.5).color(TEXT))
-                                    .fill(Color32::from_rgb(0x22, 0x29, 0x36))
-                                    .stroke(Stroke::new(1.0, Color32::from_rgb(0x2E, 0x36, 0x46)))
-                                    .corner_radius(CornerRadius::same(8))
+                                let b = egui::Button::new(RichText::new("Choose...").font(semibold(13.5)).color(Color32::WHITE))
+                                    .fill(th.button)
+                                    .stroke(Stroke::new(1.5, th.button_line))
+                                    .corner_radius(CornerRadius::same(9))
                                     .min_size(Vec2::new(bw, 34.0));
-                                if ui.add_enabled(!self.busy(), b).clicked() {
+                                if ui.add_enabled(!self.busy(), b).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                     clicked = true;
                                 }
                             });
@@ -643,29 +724,35 @@ impl<C: Converter> Shell<C> {
             }
         }
 
-        // convert
+        // convert: a big gradient button
         ui.add_space(2.0);
         let label = if self.busy() { "Converting..." } else { self.look.go_text };
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 48.0), egui::Sense::click());
-        let fill = if self.busy() {
-            Color32::from_rgb(0x25, 0x2C, 0x3A)
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), egui::Sense::click());
+        let tint = if self.busy() {
+            Color32::from_gray(120)
         } else if resp.is_pointer_button_down_on() {
-            Color32::from_rgb(0x4A, 0x58, 0xE0)
-        } else if resp.hovered() {
-            ACCENT_HOVER
+            Color32::from_gray(210)
         } else {
-            ACCENT
+            Color32::WHITE
         };
-        ui.painter().rect_filled(rect, CornerRadius::same(11), fill);
-        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, semibold(16.5), if self.busy() { MUTED } else { Color32::WHITE });
+        ui.painter().rect_filled(rect.translate(Vec2::new(0.0, 4.0)), CornerRadius::same(14), Color32::from_black_alpha(90));
+        ui.painter().add(
+            egui::epaint::RectShape::new(rect, CornerRadius::same(14), tint, Stroke::new(2.0, Color32::from_white_alpha(90)), egui::StrokeKind::Inside)
+                .with_texture(tex.go.id(), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0))),
+        );
+        if resp.hovered() && !self.busy() {
+            ui.painter().rect_filled(rect, CornerRadius::same(14), Color32::from_white_alpha(28));
+        }
+        ui.painter().text(rect.center() + Vec2::new(1.5, 2.0), egui::Align2::CENTER_CENTER, label, black(19.0), Color32::from_black_alpha(110));
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, black(19.0), Color32::WHITE);
         let resp = resp.on_hover_cursor(if self.busy() { egui::CursorIcon::Default } else { egui::CursorIcon::PointingHand });
         if resp.clicked() && !self.busy() {
             self.start(ctx);
         }
         if self.busy() {
             ui.horizontal(|ui| {
-                ui.add(egui::Spinner::new().size(16.0).color(ACCENT));
-                ui.label(RichText::new("Converting, please wait...").color(MUTED));
+                ui.add(egui::Spinner::new().size(16.0).color(th.go.0));
+                ui.label(RichText::new("Converting, please wait...").font(semibold(13.5)).color(Color32::WHITE));
             });
         }
 
@@ -673,37 +760,37 @@ impl<C: Converter> Shell<C> {
         let mut open = false;
         if let Some(o) = &self.outcome {
             let (bg, line) = match o {
-                Outcome::Ok { .. } => (OK_BG, OK_LINE),
-                Outcome::Err(_) => (ERR_BG, ERR_LINE),
+                Outcome::Ok { .. } => (Color32::from_rgba_unmultiplied(0x0A, 0x2A, 0x22, 235), Color32::from_rgb(0x19, 0xE6, 0xC1)),
+                Outcome::Err(_) => (Color32::from_rgba_unmultiplied(0x30, 0x0C, 0x16, 235), Color32::from_rgb(0xFF, 0x5A, 0x7A)),
             };
-            egui::Frame::new().fill(bg).stroke(Stroke::new(1.0, line)).corner_radius(CornerRadius::same(14)).inner_margin(Margin::symmetric(18, 14)).show(
+            egui::Frame::new().fill(bg).stroke(Stroke::new(2.0, line)).corner_radius(CornerRadius::same(16)).inner_margin(Margin::symmetric(18, 14)).show(
                 ui,
                 |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 6.0;
                     match o {
                         Outcome::Ok { title, path, next } => {
-                            ui.label(RichText::new(title).font(semibold(17.5)).color(OK_TEXT));
-                            ui.add(egui::Label::new(RichText::new(path).size(13.5).color(Color32::from_rgb(0xD7, 0xDD, 0xE7))).wrap().selectable(true));
+                            ui.label(RichText::new(title).font(black(18.0)).color(Color32::from_rgb(0x6D, 0xF5, 0xD2)));
+                            ui.add(egui::Label::new(RichText::new(path).size(13.5).color(Color32::WHITE)).wrap().selectable(true));
                             for (t, strong, color) in next {
-                                let mut r = RichText::new(t).size(13.5).color(color.unwrap_or(Color32::from_rgb(0xA9, 0xB3, 0xC2)));
+                                let mut r = RichText::new(t).size(13.5).color(color.unwrap_or(Color32::from_rgb(0xC8, 0xE8, 0xDF)));
                                 if *strong {
-                                    r = r.font(semibold(13.5)).color(color.unwrap_or(Color32::from_rgb(0xD7, 0xDD, 0xE7)));
+                                    r = r.font(semibold(13.5)).color(color.unwrap_or(Color32::WHITE));
                                 }
                                 ui.add(egui::Label::new(r).wrap());
                             }
-                            let b = egui::Button::new(RichText::new("Open folder").size(13.5).color(TEXT))
-                                .fill(Color32::from_rgb(0x22, 0x29, 0x36))
-                                .stroke(Stroke::new(1.0, Color32::from_rgb(0x2E, 0x36, 0x46)))
-                                .corner_radius(CornerRadius::same(8))
-                                .min_size(Vec2::new(110.0, 34.0));
-                            if ui.add(b).clicked() {
+                            let b = egui::Button::new(RichText::new("Open folder").font(semibold(13.5)).color(Color32::WHITE))
+                                .fill(Color32::from_rgba_unmultiplied(0x19, 0xE6, 0xC1, 50))
+                                .stroke(Stroke::new(1.5, Color32::from_rgb(0x19, 0xE6, 0xC1)))
+                                .corner_radius(CornerRadius::same(9))
+                                .min_size(Vec2::new(116.0, 34.0));
+                            if ui.add(b).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 open = true;
                             }
                         }
                         Outcome::Err(e) => {
-                            ui.label(RichText::new("Couldn't convert").font(semibold(17.5)).color(ERR_TEXT));
-                            ui.add(egui::Label::new(RichText::new(e).size(13.5).color(Color32::from_rgb(0xE8, 0xD0, 0xD3))).wrap().selectable(true));
+                            ui.label(RichText::new("Couldn't convert").font(black(18.0)).color(ERR_TEXT));
+                            ui.add(egui::Label::new(RichText::new(e).size(13.5).color(Color32::WHITE)).wrap().selectable(true));
                         }
                     }
                 },
@@ -715,24 +802,72 @@ impl<C: Converter> Shell<C> {
 
         // details
         let toggle = if self.show_log { "Hide details ▴" } else { "Show details ▾" };
-        if ui.add(egui::Label::new(RichText::new(toggle).size(13.5).color(LINK)).sense(egui::Sense::click())).clicked() {
+        let r = egui::Frame::new()
+            .fill(th.footer)
+            .corner_radius(CornerRadius::same(10))
+            .inner_margin(Margin::symmetric(10, 3))
+            .show(ui, |ui| ui.add(egui::Label::new(RichText::new(toggle).font(semibold(13.5)).color(th.link)).sense(egui::Sense::click())))
+            .inner;
+        if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.show_log = !self.show_log;
         }
         if self.show_log {
             egui::Frame::new()
-                .fill(Color32::from_rgb(0x0B, 0x0E, 0x13))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(0x22, 0x28, 0x33)))
-                .corner_radius(CornerRadius::same(10))
+                .fill(Color32::from_rgba_unmultiplied(4, 2, 12, 225))
+                .stroke(Stroke::new(1.0, th.card_line))
+                .corner_radius(CornerRadius::same(12))
                 .inner_margin(Margin::same(10))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     egui::ScrollArea::vertical().id_salt("log").max_height(260.0).stick_to_bottom(true).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.add(egui::Label::new(RichText::new(&self.log).monospace().size(12.5).color(Color32::from_rgb(0xB8, 0xC1, 0xCF))).wrap());
+                        ui.add(egui::Label::new(RichText::new(&self.log).monospace().size(12.5).color(Color32::from_rgb(0xD8, 0xDE, 0xEA))).wrap());
                     });
                 });
         }
     }
+}
+
+#[derive(Clone)]
+struct Textures {
+    bg: egui::TextureHandle,
+    header: egui::TextureHandle,
+    go: egui::TextureHandle,
+}
+
+/// Paints `tex` so it fills `rect` (cropping, never stretching), keeping the bottom of the picture.
+fn paint_cover(p: &egui::Painter, tex: &egui::TextureHandle, rect: egui::Rect) {
+    let s = tex.size_vec2();
+    let (ia, ra) = (s.x / s.y, rect.width() / rect.height().max(1.0));
+    let uv = if ra > ia {
+        let v = ia / ra; // crop top and bottom, keep the bottom (horizon, palms)
+        egui::Rect::from_min_max(egui::pos2(0.0, 1.0 - v), egui::pos2(1.0, 1.0))
+    } else {
+        let f = ra / ia; // crop the sides evenly
+        egui::Rect::from_min_max(egui::pos2((1.0 - f) / 2.0, 0.0), egui::pos2((1.0 + f) / 2.0, 1.0))
+    };
+    p.image(tex.id(), rect, uv, Color32::WHITE);
+}
+
+fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
+    let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
+}
+
+/// Decodes a PNG (8-bit RGB or RGBA) embedded in the app.
+fn decode_png(bytes: &[u8]) -> Option<egui::ColorImage> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut r = dec.read_info().ok()?;
+    let mut buf = vec![0u8; r.output_buffer_size()?];
+    let info = r.next_frame(&mut buf).ok()?;
+    let data = &buf[..info.buffer_size()];
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => data.to_vec(),
+        png::ColorType::GrayscaleAlpha => data.chunks_exact(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        _ => return None,
+    };
+    Some(egui::ColorImage::from_rgba_unmultiplied([info.width as usize, info.height as usize], &rgba))
 }
 
 impl<C: Converter> eframe::App for Shell<C> {
@@ -774,16 +909,19 @@ pub fn setup(ctx: &egui::Context) {
     };
     add("segoe", "segoeui.ttf", FontFamily::Proportional, true);
     add("segoe-semibold", "seguisb.ttf", FontFamily::Name("semibold".into()), false);
+    add("arial-black", "ariblk.ttf", FontFamily::Name("black".into()), false);
     add("segoe-symbol", "seguisym.ttf", FontFamily::Proportional, false);
     add("cascadia", "CascadiaMono.ttf", FontFamily::Monospace, true);
     add("segoe-symbol-mono", "seguisym.ttf", FontFamily::Monospace, false);
     {
         // the "semibold" family: Segoe UI Semibold, then the normal fonts as fallback (✓, ⚠, ➜ ...)
         let regular = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-        let fam = fonts.families.entry(FontFamily::Name("semibold".into())).or_default();
-        for f in regular {
-            if !fam.contains(&f) {
-                fam.push(f);
+        for family in ["semibold", "black"] {
+            let fam = fonts.families.entry(FontFamily::Name(family.into())).or_default();
+            for f in &regular {
+                if !fam.contains(f) {
+                    fam.push(f.clone());
+                }
             }
         }
     }

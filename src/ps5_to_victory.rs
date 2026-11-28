@@ -77,7 +77,7 @@ pub fn read_ps5_saves(path: &Path) -> Result<(BTreeMap<String, Vec<(String, Vec<
             )));
         }
         return Err(Error::user(format!(
-            "No PS5 GTA VI story saves (SARC files) were found in:\n  {}\n\nMake sure it is the save AFTER decrypting it with a PS5 save tool\n(for example Garlic Save Manager). You should see folders like\n'sdimg_SAVEDATASARC0000' with a file called 'SARC0000' inside.",
+            "No PS5 GTA VI story saves (SARC files) were found in:\n  {}\n\nIt has to be your PS5 save AFTER decrypting it.\n\nGet the decrypted one in Garlic Save Manager: BROWSE > the dots next to GTA VI >\nExport All Decrypted. That gives PPSA38500_saves_dec.zip, with folders like\n'sdimg_SAVEDATASARC0000' that have a file called 'SARC0000' inside.\n(Export All Saves gives PPSA38500_saves.zip, which is still encrypted.)",
             path.to_string_lossy()
         )));
     }

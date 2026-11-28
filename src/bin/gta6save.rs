@@ -106,7 +106,7 @@ fn interactive() -> i32 {
     println!("Tip: the windows apps PS5-save-to-Victory.exe and Victory-save-to-PS5.exe do the same with buttons.\n");
     println!("What do you want to do?");
     println!("  1) PS5 save  ->  Victory");
-    println!("  2) Victory save  ->  PS5   (NOT TESTED YET on a real PS5: keep a backup of your PS5 save)\n");
+    println!("  2) Victory save  ->  PS5   (tested on a real PS5: still keep a backup of your PS5 save)\n");
     let choice = loop {
         match ask("Type 1 or 2 and press Enter: ").as_deref() {
             None => return 2,

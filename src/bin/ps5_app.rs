@@ -13,7 +13,7 @@ mod ui;
 
 use gta6save::{ps5_to_victory, victory_to_ps5};
 use std::path::{Path, PathBuf};
-use ui::{Converter, Dialogs, Done, Job, Look, Settings};
+use ui::{Color32, Converter, Dialogs, Done, Job, Look, Settings, Theme};
 
 const APP_NAME: &str = "GTA VI - PS5 save to Victory";
 
@@ -84,11 +84,30 @@ impl Converter for Ps5ToVictory {
             steps: vec![
                 (
                     "Your decrypted PS5 save",
-                    "The zip from Garlic Save Manager, e.g. PPSA38500_saves_dec.zip. No need to unzip it. You can also drop it on this window.",
+                    "PPSA38500_saves_dec.zip, from Garlic Save Manager: BROWSE › ⋮ next to GTA VI › Export All Decrypted. No need to unzip it. You can also drop it on this window.",
                 ),
                 ("Save it in", "Your game's Saves folder, next to game_scarlett_master.exe (choosing the game folder works too)."),
             ],
             icon: include_bytes!("../../assets/ps5-to-victory.rgba"),
+            theme: Theme {
+                background: include_bytes!("../../assets/sunset-bg.png"),
+                header: include_bytes!("../../assets/sunset-header.png"),
+                card: Color32::from_rgba_unmultiplied(24, 8, 44, 215),
+                card_line: Color32::from_rgba_unmultiplied(255, 79, 163, 110),
+                done_line: Color32::from_rgb(0x19, 0xE6, 0xC1),
+                badge: Color32::from_rgb(0xFF, 0x2D, 0x9B),
+                done_badge: Color32::from_rgb(0x12, 0xB8, 0x9B),
+                field: Color32::from_rgba_unmultiplied(8, 2, 18, 190),
+                field_line: Color32::from_rgba_unmultiplied(255, 140, 200, 60),
+                button: Color32::from_rgba_unmultiplied(255, 79, 163, 60),
+                button_line: Color32::from_rgb(0xFF, 0x4F, 0xA3),
+                go: (Color32::from_rgb(0xFF, 0x4F, 0xA3), Color32::from_rgb(0xFF, 0x92, 0x48)),
+                chip: (Color32::from_rgba_unmultiplied(255, 45, 155, 70), Color32::from_rgb(0xFF, 0x4F, 0xA3), Color32::from_rgb(0xFF, 0xE3, 0xF1)),
+                subtitle: Color32::from_rgb(0xFF, 0xE3, 0xF1),
+                hint: Color32::from_rgb(0xE3, 0xC2, 0xEE),
+                link: Color32::from_rgb(0xFF, 0xB3, 0xDC),
+                footer: Color32::from_rgba_unmultiplied(14, 3, 26, 215),
+            },
         }
     }
     fn values(&self) -> Vec<String> {

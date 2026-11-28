@@ -22,9 +22,51 @@ Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and 
 ## What you need
 
 1. **Victory** with GTA VI working.
-2. **Your PS5 save, decrypted** with a PS5 save tool such as **Garlic Save Manager**.
-   The zip it gives you (like `PPSA38500_saves_dec.zip`) is exactly what you need. No need to unzip it.
+2. **Your PS5 save, decrypted** with **Garlic Save Manager**: the `PPSA38500_saves_dec.zip` it gives you.
+   No need to unzip it. See [Get your decrypted PS5 save](#get-your-decrypted-ps5-save) for how to get it and how it should look.
 3. Internet access the first time you run it (see [Credits](#credits)).
+
+## Get your decrypted PS5 save
+
+Both apps need your PS5 save **decrypted**, as Garlic Save Manager exports it. Here's how to get the right zip:
+
+1. Open **Garlic Save Manager** for your PS5 and go to the **BROWSE** tab.
+2. Find **Grand Theft Auto VI** (`PPSA38500`) and click the **⋮** next to its name.
+3. Choose **Export All Decrypted**, then **Download**.
+   You get **`PPSA38500_saves_dec.zip`** (a second one is named `PPSA38500_saves_dec (1).zip` and so on, which works the same).
+
+> [!IMPORTANT]
+> Choose **Export All *Decrypted***, not **Export All Saves**. *Export All Saves* gives `PPSA38500_saves.zip`, which is still **encrypted**,
+> and the apps can't read it (they tell you so).
+
+**This is how the right zip looks inside.** Don't unzip it or change it: the apps take it as it is.
+
+```
+PPSA38500_saves_dec.zip
+└── PPSA38500/
+    ├── sdimg_SAVEDATASARC0000/            ← a story save: one folder per slot (SARC0000, SARC0001, …)
+    │   ├── SARC0000                         the save itself (a few hundred KB)
+    │   ├── chives.json
+    │   └── sce_sys/                         param.sfo, keystone, icon0.png
+    ├── sdimg_SAVEDATASARC0001/ …
+    ├── sdimg_sce_sdmemory/
+    │   └── memory.dat                     ← the autosave (2 MB)
+    ├── sdimg_SAVEDATAPlayer/              ← your PS5 profile
+    ├── sdimg_SAVEDATASettingsProfileSettings/
+    ├── sdimg_SAVEDATA00/                  ← an empty save the game makes (no save data in it)
+    └── sdimg_sce_bu_…/                    ← the PS5's backup copies of the saves above
+```
+
+How many `sdimg_SAVEDATASARC…` folders you have depends on how many save slots you used. One is enough, and so is just the autosave.
+
+| | ✅ Right: decrypted | ❌ Wrong: still encrypted |
+|---|---|---|
+| Name | `PPSA38500_saves_dec.zip` | `PPSA38500_saves.zip` |
+| Each `sdimg_…` inside `PPSA38500` | a **folder** with files in it (`SARC0000`, `chives.json`, `sce_sys`) | a **single file** of 6 to 20 MB, no folders |
+| Where it came from | ⋮ ➜ **Export All Decrypted** | ⋮ ➜ Export All Saves |
+
+**Going Victory ➜ PS5?** Export a **fresh** decrypted zip from your PS5 right before you convert. The app uses it as the template,
+and needs a save in every slot you bring back (see [below](#victory--ps5-take-your-save-back)).
 
 ## PS5 ➜ Victory: the app
 
@@ -95,16 +137,17 @@ If a save is damaged and has no backup, that one save is skipped (it tells you w
 
 ## Victory ➜ PS5: take your save back
 
-> [!WARNING]
-> # ⚠️ NOT TESTED YET ON A REAL PS5
-> Nobody has loaded a save made by this app on a PS5 yet. **Keep a backup of your original PS5 save** before trying it.
-> If you try it, please tell us in an issue whether it worked.
+> [!TIP]
+> # ✅ TESTED ON A REAL PS5
+> Saves made by this app were imported with Garlic Save Manager, then loaded and played on a real PS5
+> (story slots and the autosave), with the right names and progress in the game's load menu.
+> Still **keep a backup of your original PS5 save** before you import, just in case.
 
 Played on PC and want to continue on your PS5? **[⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe)**
 
-**What you need:** your **decrypted PS5 save zip** (from Garlic Save Manager, made from your own PS5).
+**What you need:** a **fresh decrypted PS5 save zip** from your own PS5: Garlic ➜ BROWSE ➜ ⋮ next to GTA VI ➜ **Export All Decrypted**
+(see [Get your decrypted PS5 save](#get-your-decrypted-ps5-save)).
 It's used as the template: a PS5 save holds files only your PS5 account can make, so the result works on **your** PS5.
-Get a fresh one from your PS5 if you can.
 
 **1. Open the app.** Step 1 already shows your Victory saves folder, found by itself.
    To use a zip made by F1 ➜ EXPORT SAVE instead, press **Choose...** there.
@@ -113,26 +156,49 @@ Get a fresh one from your PS5 if you can.
 
 ![The Victory to PS5 app when it opens](docs/images/to-ps5-1-app-opened.png)
 
-**2. Done!** You get **`Victory save for PS5 (decrypted).zip`**, laid out exactly like your PS5 save zip.
+**2. Done!** You get **`Victory save for PS5 (Garlic import).zip`**. It holds **only what Garlic needs**: one folder per save
+to import, inside a `PPSA38500` folder, plus **`HOW TO IMPORT INTO GARLIC.txt`**, which says which save each folder is.
 
 ![Victory to PS5 done](docs/images/to-ps5-3-done.png)
 
-**3. Keep a copy of your original PS5 save.** Then encrypt the new zip with **Garlic Save Manager** (the same way you decrypted it) and put it on your PS5.
+**3. Import it with Garlic Save Manager.** Keep a copy of your original PS5 save first (the zip Garlic gave you when you decrypted it).
+   1. **Unzip** `Victory save for PS5 (Garlic import).zip` and **open the `PPSA38500` folder** inside it.
+   2. **Select all the folders in it**: click one, then press **Ctrl+A**.
+   3. In Garlic, open the **IMPORT** tab and **drag the selected folders onto it, all together**.
+      Garlic imports each folder as its own save (*"Import complete … (updated)"*) and replaces that slot on your PS5.
+   4. Start the game and load your save. The load menu shows each save's mission and progress, e.g. *"Building a Life (17%)"*.
 
-What it changes in your PS5 save, and nothing else:
+   | In the `PPSA38500` folder | What it is |
+   |---|---|
+   | `sdimg_SAVEDATASARC0000`, `…0001`, … | your story saves, one folder per slot |
+   | `sdimg_sce_sdmemory` | your autosave |
+
+   **Don't drag the `PPSA38500` folder itself:** Garlic would say *"Folder must contain one sce_sys/param.sfo"*, because that folder holds several saves.
+   **Not in the zip, on purpose.** They stay as they are on your PS5, and you don't need to import them:
+
+   | Folder | Why it's left out |
+   |---|---|
+   | `sdimg_SAVEDATAPlayer` | your PS5 profile, not story progress. Victory's profile is laid out differently (the PS5 one has extra PS5-only fields), so your PS5 keeps its own, just like Victory keeps its own in the other direction. |
+   | `sdimg_SAVEDATASettingsProfileSettings` | your PS5 game settings. Victory has no such save (it keeps its settings in `settings.xml`). |
+   | `sdimg_SAVEDATA00` | an empty save the game makes: just a name, with no save data in it |
+   | `sdimg_sce_bu_…` | the PS5's backup copies, which point at the same slots as the folders above |
+   | any slot Victory has no save for | your PS5 save in that slot stays as it is |
+
+What's in each save folder, compared with your PS5 save:
 
 | What | How |
 |---|---|
-| Each story save (`SARC0000`, …) and the autosave (`memory.dat`) | replaced with your Victory save, in the main copy and the PS5's backup copy |
-| The save's title in the PS5 menu (`SUBTITLE` in `param.sfo`) | set to the mission name |
-| Everything else (profile, settings, account files, `chives.json`, icons) | untouched, byte for byte |
+| The story save (`SARC0000`, …) or the autosave (`memory.dat`) | your Victory save |
+| What the PS5 load menu shows (`SUBTITLE` and `SAVEDATA_LIST_PARAM` in `param.sfo`) | set from your Victory save, so the menu shows its mission and progress, e.g. "Building a Life (17%)" |
+| Everything else in the folder (account files, `chives.json`, icon) | the same as in your PS5 save, byte for byte |
 
-- **A PS5 slot with no Victory save** (for example your PS5 has `SARC0003` but Victory doesn't) stays as it was on your PS5.
+- **A PS5 slot with no Victory save** (for example your PS5 has `SARC0003` but Victory doesn't) isn't in the zip, so it stays as it is on your PS5.
 - **A Victory save with no PS5 slot yet** is skipped, and the app tells you which one. Make a save in that slot on your PS5 (or let it autosave), decrypt it again, and run the app again.
 
 > **Tested:** your Victory saves, Victory's own Xbox-made saves, other languages, an unzipped PS5 folder, missing slots, and no PS5 autosave.
-> A full circle (PS5 ➜ Victory ➜ PS5) gives back **every file of the PS5 save byte for byte**, with both PS5 saves tested.
-> The last step, encrypting with Garlic and loading on a PS5, can't be tested from a PC. Keep your original PS5 save.
+> A full circle (PS5 ➜ Victory ➜ export ➜ PS5) gives back **every save byte for byte**, tested with a real Victory export.
+> **And on a real PS5:** a full circle (PS5 save ➜ Victory ➜ F1 EXPORT SAVE ➜ this app ➜ Garlic's IMPORT ➜ PS5) loaded and played,
+> with every story save and the autosave showing the right mission and progress in the game's load menu.
 
 Command line: `gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip, or - for this PC] [where to save]`
 
