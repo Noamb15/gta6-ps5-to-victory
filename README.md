@@ -26,7 +26,7 @@ Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and 
 **1. Open the app.** It asks you 2 things, one after the other:
    - **Your decrypted PS5 save zip** (from Garlic Save Manager)
    - **Where to save:** choose your game's **`Saves`** folder (next to `game_scarlett_master.exe`).
-     Choosing the game folder itself works too. The app remembers it for next time.
+     Choosing the game folder itself works too. Next time, this window opens in the same folder, so it's one click.
 
 ![The app when it opens](docs/images/1-app-opened.png)
 

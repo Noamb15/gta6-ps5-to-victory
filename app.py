@@ -114,7 +114,8 @@ class App:
         self.root.after(100, self.pump)
 
     def first_run(self):
-        if self.pick_ps5() and (self.dest.get() or self.pick_dest()):
+        # Always ask both questions; the folder window opens where you saved last time.
+        if self.pick_ps5() and self.pick_dest():
             self.start()
 
     def pick_ps5(self):
@@ -224,7 +225,7 @@ def main(argv):
     app = App(root)
     if len(argv) == 2 and os.path.isfile(argv[1]):     # a PS5 zip was dropped onto the .exe
         app.ps5.set(os.path.normpath(argv[1]))
-        app.first_run = lambda: (app.dest.get() or app.pick_dest()) and app.start()
+        app.first_run = lambda: app.pick_dest() and app.start()
     root.mainloop()
 
 
