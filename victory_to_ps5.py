@@ -285,8 +285,12 @@ def run(ps5_template, victory_source, target, log=print):
 
     out = output_path(target)
     part = out + ".part"
+    written = set()   # some PS5 save zips hold every file twice (identical copies): write each name once
     with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
         for idx, (name, info, data) in enumerate(entries):
+            if name in written:
+                continue
+            written.add(name)
             data = new.get(idx, data)
             if info is None:
                 z.writestr(zipfile.ZipInfo(name, time.localtime()[:6]), data, zipfile.ZIP_DEFLATED)
