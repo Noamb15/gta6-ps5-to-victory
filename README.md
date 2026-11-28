@@ -4,7 +4,7 @@ Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series bu
 
 | Direction | App |
 |---|---|
-| **PS5 ➜ Victory** | [⬇ PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe), see [below](#easiest-way-the-app-no-python-needed) |
+| **PS5 ➜ Victory** | [⬇ PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe), see [below](#ps5--victory-the-app) |
 | **Victory ➜ PS5** | [⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe), see [Victory ➜ PS5](#victory--ps5-take-your-save-back) |
 
 You give it **only your decrypted PS5 save**. It makes the whole `.zip` for Victory's **IMPORT SAVE** (in-game **F1** menu).
@@ -24,7 +24,7 @@ Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and 
    The zip it gives you (like `PPSA38500_saves_dec.zip`) is exactly what you need. No need to unzip it.
 3. Internet access the first time you run it (see [Credits](#credits)).
 
-## Easiest way: the app (no Python needed)
+## PS5 ➜ Victory: the app
 
 **[⬇ Download PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe)** (from the [Releases](https://github.com/Noamb15/gta6-ps5-to-victory/releases) page)
 
@@ -36,7 +36,7 @@ Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and 
 ![The app when it opens](docs/images/1-app-opened.png)
 
 **2. It converts on its own.**
-   If you closed one of the windows, press **Choose...**, then **3. Convert**.
+   If you closed one of the windows, press **Choose...**, then **Convert to Victory**.
 
 ![PS5 save and Saves folder chosen](docs/images/2-files-chosen.png)
 
@@ -52,25 +52,15 @@ Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and 
 > **Tip:** you can also drag your PS5 zip onto `PS5-save-to-Victory.exe`.
 
 > **"Windows protected your PC"?** The app isn't code-signed (that costs money), so Windows warns about every new `.exe`.
-> Click **More info** ➜ **Run anyway**. All the code is in this repo, and you can build the `.exe` yourself with `build_exe.bat`.
-
-## Other way: the script (needs Python)
-
-You need **Python 3.8 or newer** from <https://www.python.org/downloads/>. During install, tick **"Add python.exe to PATH"**.
-
-1. **Download this repo:** click the green **Code** button ➜ **Download ZIP**, then unzip it anywhere.
-2. **Put your decrypted PS5 save** into **`1-put-ps5-save-here`**.
-   The zip from **Garlic Save Manager** works **as-is**. An unzipped folder works too.
-3. **Double-click `convert.bat`.** When it says **Done!**, your file is in **`2-your-import-file`**.
-4. Copy `PS5 save for Victory import.zip` into the **`Saves`** folder next to your game.
-   In the game press **F1 ➜ IMPORT SAVE**, pick it, and **restart the game**.
-
-Then pick your save from **Load Game**. 🎉
+> Click **More info** ➜ **Run anyway**. All the code is in this repo, and you can build the `.exe` files yourself (see [Build it yourself](#build-it-yourself)).
 
 ### Command line (optional)
 
+`gta6save.exe` (on the [Releases](https://github.com/Noamb15/gta6-ps5-to-victory/releases) page) does both directions without a window:
+
 ```
-python ps5_to_victory.py <ps5 save zip/folder/file> [where to save: a folder or a .zip name]
+gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip]
+gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save]
 ```
 
 ## What's in the import zip
@@ -140,7 +130,7 @@ What it changes in your PS5 save, and nothing else:
 > A full circle (PS5 ➜ Victory ➜ PS5) gives back **every file of the PS5 save byte for byte**, with both PS5 saves tested.
 > The last step, encrypting with Garlic and loading on a PS5, can't be tested from a PC. Keep your original PS5 save.
 
-Command line: `python victory_to_ps5.py <decrypted PS5 save zip> [victory export zip, or - for this PC] [where to save]`
+Command line: `gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip, or - for this PC] [where to save]`
 
 ## Troubleshooting
 
@@ -152,7 +142,6 @@ Command line: `python victory_to_ps5.py <decrypted PS5 save zip> [victory export
 | `uses save format version N` / `unusual save flags` | Your save comes from a game update this tool doesn't know yet. Please open an issue. |
 | `may come from a game region or update this tool does not support yet` | Every save failed its checks. Please open an issue with the messages. |
 | `Victory's saves use a layout this tool does not know` | Victory or the game changed its save format. The tool stops so nothing breaks. Please open an issue. |
-| `Python is not installed` | Install Python (see above) and tick "Add python.exe to PATH". |
 | The game says **"Couldn't load"** | Your PS5 game is probably on a newer update than your Victory game dump. Update the dump to the same version. |
 
 ## How it works
@@ -169,13 +158,30 @@ Safety checks on every run:
 - Every converted save is decrypted again, and must give back **exactly** the same game data as your PS5 save, with all integrity checks passing.
 - Your input files are never changed. A new zip is always written, never overwriting an old one.
 
-All the conversion code is in [`ps5_to_victory.py`](ps5_to_victory.py) (under 500 lines with comments).
-The way back is [`victory_to_ps5.py`](victory_to_ps5.py): the same steps in reverse (version `2` ➜ `1`).
-The app windows are [`app.py`](app.py) and [`app_to_ps5.py`](app_to_ps5.py), built with Qt ([PySide6](https://doc.qt.io/qtforpython/)) on the shared look in [`ui_qt.py`](ui_qt.py). They run the exact same conversion code.
+Everything is written in **Rust**:
 
-### Build the .exe yourself
+| File | What it is |
+|---|---|
+| [`src/asav.rs`](src/asav.rs) | the save container: header, checksum, integrity trailer, decryption and all the checks |
+| [`src/ps5_to_victory.rs`](src/ps5_to_victory.rs) | PS5 ➜ Victory |
+| [`src/victory_to_ps5.rs`](src/victory_to_ps5.rs) | Victory ➜ PS5 (the same steps in reverse, version `2` ➜ `1`) |
+| [`src/victory.rs`](src/victory.rs) | Victory's save layout, slot files, and reading this PC's Victory profile |
+| [`src/params.rs`](src/params.rs) | downloads and checks alfizari's file, and reads the key values from it |
+| [`src/files.rs`](src/files.rs) | reading zips (also zips inside zips) and folders, writing zips |
+| [`src/gui/ui.rs`](src/gui/ui.rs) | the shared app window ([egui](https://github.com/emilk/egui)) |
+| [`src/bin/`](src/bin) | the two apps and the `gta6save` command-line tool |
 
-Install Python 3.8+, then double-click **`build_exe.bat`**. It installs [PyInstaller](https://pyinstaller.org) and PySide6 in a separate `.buildenv` folder and creates `dist\PS5-save-to-Victory.exe` and `dist\Victory-save-to-PS5.exe`.
+The Rust version was checked against the earlier Python version (v1.5.0) on 32 test cases: every zip it makes is identical, file for file and byte for byte.
+
+### Build it yourself
+
+Install [Rust](https://rustup.rs), then run:
+
+```
+cargo build --release
+```
+
+The apps appear in `target\release`: `PS5-save-to-Victory.exe`, `Victory-save-to-PS5.exe` and `gta6save.exe`.
 
 ## Credits
 
@@ -190,7 +196,7 @@ This was only possible thanks to:
 - **[Marvisak](https://github.com/Marvisak)**: [VIctory](https://github.com/Marvisak/VIctory), the Xbox Series compatibility layer itself, and
   **[readmet3xt-lab](https://github.com/readmet3xt-lab)**: [foxhound](https://github.com/readmet3xt-lab/foxhound), plus everyone else credited in their READMEs.
 - **Garlic Save Manager**: for decrypting PS5 saves.
-- **[Qt for Python (PySide6)](https://doc.qt.io/qtforpython/)**: the app windows. PySide6 is LGPL-3.0; it is bundled unchanged in the `.exe` files.
+- **[egui / eframe](https://github.com/emilk/egui)** (app windows), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `ureq`, `flate2` and `chrono`, all MIT / Apache-2.0.
 - Built by [Noamb15](https://github.com/Noamb15) with help from Claude (Anthropic).
 
 ## Disclaimer
@@ -201,3 +207,4 @@ This repo contains **no game files, no saves, and no keys**. Only use it with sa
 ## License
 
 The code in this repo is [MIT licensed](LICENSE). `gta6_save_tool.py` belongs to its author (alfizari) and is not part of this repo.
+The apps show **"Made by Noamb15"** at the bottom; clicking it opens [@BusiNoam on X](https://x.com/BusiNoam).

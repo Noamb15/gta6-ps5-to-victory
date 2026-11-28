@@ -1,0 +1,201 @@
+//! PS5 save -> Victory import zip.
+//!
+//! Give it your PS5 GTA VI save, already decrypted by a PS5 save tool (the zip from Garlic Save
+//! Manager, a folder, or a single SARC file). It makes a zip for Victory's F1 menu > IMPORT SAVE:
+//! saves/<player>/<title>/<slot>/v1/{0,1,manifest}, plus this PC's Victory profile if it is found.
+
+use crate::asav::{self, HDR};
+use crate::files::{self, free_name};
+use crate::params::{self, Params};
+use crate::victory::{self, build_header_file, build_manifest, slot_folder, Container};
+use crate::{Error, Log, Result};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+pub const OUT_NAME: &str = "PS5 save for Victory import.zip";
+
+pub const NEXT_STEPS: &str = "Next: make sure this zip is in the Saves folder next to your game (where Victory puts its\nexport zips). In the game press F1 > IMPORT SAVE, pick it, and restart the game.";
+
+/// Every PS5 story save, wherever it is: {slot: [(label, raw), ...]} with the best copy first, and notes
+/// about files that look like GTA VI saves but can't be used.
+///   - manual saves:  sdimg_SAVEDATASARCnnnn/SARCnnnn
+///   - the autosave:  sdimg_sce_sdmemory/memory.dat  (a 2 MB file; the save is at its start)
+///   - backup copies: sdimg_sce_bu_* (used only if the main copy is missing or damaged)
+pub fn read_ps5_saves(path: &Path) -> Result<(BTreeMap<String, Vec<(String, Vec<u8>)>>, Vec<String>)> {
+    let mut found: BTreeMap<String, Vec<((bool, u64), String, Vec<u8>)>> = BTreeMap::new();
+    let mut notes: Vec<String> = Vec::new();
+    for (name, data) in files::iter_files(path)? {
+        let short = files::short_name(&name);
+        let stripped: &[u8] = {
+            let skip = data.iter().take_while(|b| [0xEF, 0xBB, 0xBF, b' ', b'\r', b'\n', b'\t'].contains(b)).count();
+            &data[skip..]
+        };
+        if data.starts_with(b"JSAV") || stripped.starts_with(b"{\"CodeSaveBlocks\":[") {
+            notes.push(format!(
+                "{} is save data that was already fully decrypted (JSAV/JSON). This tool needs the\n    zip straight from your PS5 save tool (for example Garlic Save Manager).",
+                short
+            ));
+            continue;
+        }
+        if !data.starts_with(b"ASAV") || data.len() < HDR {
+            continue;
+        }
+        let Ok(hdr) = asav::parse_header(&data) else { continue };
+        if !hdr.slot.starts_with("SARC") {
+            continue; // Player / settings files: not needed
+        }
+        if hdr.version == 2 {
+            notes.push(format!("{} ({}) is already an Xbox/Victory save, not a PS5 save.", short, hdr.slot));
+            continue;
+        }
+        if hdr.version != 1 {
+            notes.push(format!(
+                "{} ({}) uses save format version {}, which this tool does not know yet\n    (maybe a newer game update). Please open an issue on GitHub.",
+                short, hdr.slot, hdr.version
+            ));
+            continue;
+        }
+        if hdr.flags != 0x180 {
+            notes.push(format!(
+                "{} ({}) has unusual save flags 0x{:X}, which this tool does not know.\n    Please open an issue on GitHub.",
+                short, hdr.slot, hdr.flags
+            ));
+            continue;
+        }
+        let is_backup = name.replace('\\', "/").contains("sce_bu"); // PS5 backup copies live in sdimg_sce_bu_*
+        let label = format!("{}{}", short, if is_backup { " (PS5 backup copy)" } else { "" });
+        found.entry(hdr.slot.clone()).or_default().push(((!is_backup, hdr.timestamp), label, data));
+    }
+    notes.sort();
+    notes.dedup();
+    if found.is_empty() {
+        if !notes.is_empty() {
+            return Err(Error::user(format!(
+                "No PS5 story saves this tool can use were found in:\n  {}\n\n- {}",
+                path.to_string_lossy(),
+                notes.join("\n- ")
+            )));
+        }
+        return Err(Error::user(format!(
+            "No PS5 GTA VI story saves (SARC files) were found in:\n  {}\n\nMake sure it is the save AFTER decrypting it with a PS5 save tool\n(for example Garlic Save Manager). You should see folders like\n'sdimg_SAVEDATASARC0000' with a file called 'SARC0000' inside.",
+            path.to_string_lossy()
+        )));
+    }
+    let mut out = BTreeMap::new();
+    for (slot, mut cands) in found {
+        cands.sort_by(|a, b| b.0.cmp(&a.0)); // main copy first, then newest (stable)
+        out.insert(slot, cands.into_iter().map(|(_, l, d)| (l, d)).collect());
+    }
+    Ok((out, notes))
+}
+
+/// The zip Victory's F1 > IMPORT SAVE reads. No 'storage' folder, so Victory keeps the player's own.
+pub fn write_import_zip(out: &Path, slots: &[(String, Vec<u8>)], keep: &[Container]) -> Result<()> {
+    let root = victory::zip_root();
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    for (slot, ver, data) in keep {
+        for (fname, bytes) in data {
+            files.push((format!("{}{}/{}/{}", root, slot, ver, fname), bytes.clone()));
+        }
+    }
+    for (name, f0) in slots {
+        let base = format!("{}{}/v1/", root, slot_folder(name));
+        files.push((format!("{}0", base), f0.clone()));
+        files.push((format!("{}1", base), build_header_file(f0)));
+        files.push((format!("{}manifest", base), build_manifest(name)));
+    }
+    let mut dirs: Vec<String> = files
+        .iter()
+        .flat_map(|(p, _)| {
+            let parts: Vec<&str> = p.split('/').collect();
+            (1..parts.len()).map(move |i| format!("{}/", parts[..i].join("/"))).collect::<Vec<_>>()
+        })
+        .collect();
+    dirs.sort();
+    dirs.dedup();
+    let when = files::zip_now();
+    let mut entries: Vec<(String, bool, zip::CompressionMethod, zip::DateTime, &[u8])> = Vec::new();
+    for d in &dirs {
+        entries.push((d.clone(), true, zip::CompressionMethod::Stored, when, &[]));
+    }
+    for (p, data) in &files {
+        entries.push((p.clone(), false, zip::CompressionMethod::Deflated, when, data.as_slice()));
+    }
+    files::write_zip(out, &entries)
+}
+
+/// target: a folder (the game's Saves folder, or the game folder itself) or a .zip file name.
+pub fn output_path(target: &Path) -> Result<PathBuf> {
+    if target.to_string_lossy().to_lowercase().ends_with(".zip") {
+        return Ok(target.to_path_buf());
+    }
+    let mut t = target.to_path_buf();
+    if t.join("game_scarlett_master.exe").is_file() {
+        t = t.join("Saves"); // the game folder was chosen: use its Saves folder
+    }
+    std::fs::create_dir_all(&t)?;
+    Ok(free_name(&t.join(OUT_NAME)))
+}
+
+pub struct Outcome {
+    pub zip: PathBuf,
+    pub converted: usize,
+    pub skipped: Vec<String>,
+}
+
+fn when(ts: u64) -> String {
+    use chrono::TimeZone;
+    chrono::Local.timestamp_opt(ts as i64, 0).single().map(|t| t.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
+}
+
+pub(crate) fn pad(s: &str, w: usize) -> String {
+    format!("{:<w$}", s, w = w)
+}
+
+/// The whole conversion. target: where to save (a folder, or a .zip name).
+pub fn run(ps5_path: &Path, target: &Path, log: Log) -> Result<Outcome> {
+    let p: Params = params::load(log)?;
+    log(&format!("Reading PS5 save: {}", ps5_path.to_string_lossy()));
+    let (ps5, notes) = read_ps5_saves(ps5_path)?;
+    log(&format!("  found {} story save(s)", ps5.len()));
+    for n in &notes {
+        log(&format!("  note: {}", n));
+    }
+    log("");
+    let (mut slots, mut skipped) = (Vec::new(), Vec::new());
+    log("Converting:");
+    for (name, candidates) in &ps5 {
+        let mut done = false;
+        for (label, raw) in candidates {
+            match asav::convert(&p, raw, 1, 2) {
+                Ok((f0, hdr)) => {
+                    log(&format!("  {}  {}  {}  OK  (from {})", name, when(hdr.timestamp), pad(&hdr.title, 32), label));
+                    slots.push((name.clone(), f0));
+                    done = true;
+                    break;
+                }
+                Err(e) => log(&format!("  {}  copy '{}' is damaged ({}), trying the next copy...", name, label, e)),
+            }
+        }
+        if !done {
+            log(&format!("  {}  SKIPPED: no undamaged copy of this save was found", name));
+            skipped.push(name.clone());
+        }
+    }
+    if slots.is_empty() {
+        return Err(Error::user(
+            "None of the PS5 saves could be converted, so no zip was made.\n\nIf your saves are not damaged, they may come from a game region or update this tool\ndoes not support yet. Please open an issue on GitHub with the messages above.",
+        ));
+    }
+    if !skipped.is_empty() {
+        log("\nNote: if a save was skipped but works on your PS5, please open an issue on GitHub.");
+    }
+    log("");
+    let keep = victory::read_victory_profile(log)?;
+    let out = output_path(target)?;
+    write_import_zip(&out, &slots, &keep)?;
+    let extra = if skipped.is_empty() { String::new() } else { format!(", {} skipped: {}", skipped.len(), skipped.join(", ")) };
+    log(&format!("\n{} save(s) converted{}.", slots.len(), extra));
+    log(&format!("\nDone! Your import file is:\n  {}\n", out.to_string_lossy()));
+    Ok(Outcome { zip: out, converted: slots.len(), skipped })
+}

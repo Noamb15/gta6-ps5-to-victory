@@ -1,16 +1,5 @@
+# build output
+/target
+
 # your own saves and results never go into git
-1-put-ps5-save-here/*
-2-your-import-file/*
-!*/README.txt
 *.zip
-
-# downloaded automatically (made by alfizari, not part of this repo)
-third_party/gta6_save_tool.py
-
-__pycache__/
-
-# exe build output
-.buildenv/
-build/
-dist/
-*.spec

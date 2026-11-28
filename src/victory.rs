@@ -1,0 +1,184 @@
+//! Victory's side: its fixed save layout (from Victory's save_share.rs), the slot files, and reading
+//! this PC's Victory saves and profile.
+
+use crate::asav::{joaat_signed, put_u32};
+use crate::{Error, Log, Result};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+pub const TITLE_ID: &str = "7952987A";
+pub const VICTORY_USER: &str = "0009000000000001"; // Victory's one player
+pub const VICTORY_SCID: &str = "00000000-0000-0000-0000-00007952987a"; // GTA VI
+
+pub fn zip_root() -> String {
+    format!("saves/{}/{}/", VICTORY_USER, VICTORY_SCID)
+}
+
+pub fn fnv1a64(text: &str) -> u64 {
+    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+    for c in text.bytes() {
+        h = (h ^ c as u64).wrapping_mul(0x0000_0100_0000_01B3);
+    }
+    h
+}
+
+pub fn slot_folder(name: &str) -> String {
+    format!("{}~{:016x}", name, fnv1a64(name))
+}
+
+pub fn build_manifest(name: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for s in [name, name, "Save Game Data", "Save Game Header"] {
+        out.extend_from_slice(&(s.len() as u32).to_le_bytes());
+        out.extend_from_slice(s.as_bytes());
+    }
+    out
+}
+
+/// The 296-byte "Save Game Header" (file '1') for a slot whose data file ('0') is f0.
+pub fn build_header_file(f0: &[u8]) -> Vec<u8> {
+    let mut f1 = vec![0u8; 0x128];
+    put_u32(&mut f1, 0x00, 6);
+    put_u32(&mut f1, 0x04, f0.len() as u32);
+    let h0 = joaat_signed(f0, 0);
+    put_u32(&mut f1, 0x08, h0);
+    f1[0x10..0x18].copy_from_slice(&f0[0x20..0x28]); // timestamp
+    f1[0x18..0x1C].copy_from_slice(&f0[0x154..0x158]); // slot info
+    f1[0x1C..0x20].copy_from_slice(&f0[0x18..0x1C]); // compressed size
+    f1[0x20..0x24].copy_from_slice(&f0[0x1C..0x20]); // decompressed size
+    f1[0x24..0x124].copy_from_slice(&f0[0x28..0x128]); // title (UTF-16)
+    let mut h = 0u32;
+    for (a, b) in [(0x10, 0x18), (0x24, 0x124), (0x18, 0x1C), (0x1C, 0x20), (0x20, 0x24), (0x08, 0x0C)] {
+        h = joaat_signed(&f1[a..b], h);
+    }
+    put_u32(&mut f1, 0x0C, h);
+    f1
+}
+
+/// Victory's GTA VI save folder on this PC, or None. A set VICTORY_DATA_DIR or VICTORY_HOME wins over
+/// the default %LOCALAPPDATA%\victory, like in Victory itself.
+pub fn victory_save_folder() -> Option<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let base = if let Some(d) = env("VICTORY_DATA_DIR") {
+        d
+    } else if let Some(h) = env("VICTORY_HOME") {
+        h.join("data")
+    } else if let Some(l) = env("LOCALAPPDATA") {
+        l.join("victory").join("data")
+    } else {
+        return None;
+    };
+    let folder = base.join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID);
+    folder.is_dir().then_some(folder)
+}
+
+/// One Victory save container: (folder name, version folder, file name -> bytes).
+pub type Container = (String, String, BTreeMap<String, Vec<u8>>);
+
+/// The newest complete, self-consistent version of one Victory save container, or None.
+/// The game is often running while this runs, so Victory may be writing a save right now: an
+/// unfinished newest version is retried for a moment, then the previous complete one is used.
+pub fn read_container(folder: &Path, slot: &str) -> Option<(String, BTreeMap<String, Vec<u8>>)> {
+    read_container_with(folder, slot, 4, std::time::Duration::from_millis(500))
+}
+
+pub fn read_container_with(folder: &Path, slot: &str, tries: usize, wait: std::time::Duration) -> Option<(String, BTreeMap<String, Vec<u8>>)> {
+    let name = slot.split('~').next().unwrap_or(slot);
+    let mut versions: Vec<(u64, String)> = std::fs::read_dir(folder.join(slot))
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            let num = n.strip_prefix('v').filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))?.parse().ok()?;
+            Some((num, n))
+        })
+        .collect();
+    versions.sort_by(|a, b| b.0.cmp(&a.0));
+    for (i, (_, ver)) in versions.iter().enumerate() {
+        let attempts = if i == 0 { tries } else { 1 };
+        for attempt in 0..attempts {
+            let d = folder.join(slot).join(ver);
+            let mut files = BTreeMap::new();
+            if let Ok(rd) = std::fs::read_dir(&d) {
+                for e in rd.flatten() {
+                    if e.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                        if let Ok(b) = std::fs::read(e.path()) {
+                            files.insert(e.file_name().to_string_lossy().to_string(), b);
+                        }
+                    }
+                }
+            }
+            let good = match (files.get("0"), files.get("1"), files.get("manifest")) {
+                (Some(f0), Some(f1), Some(m)) => f0.len() >= 0x170 && *f1 == build_header_file(f0) && *m == build_manifest(name),
+                _ => false,
+            };
+            if good {
+                return Some((ver.clone(), files));
+            }
+            if attempt + 1 < attempts {
+                std::thread::sleep(wait);
+            }
+        }
+    }
+    None
+}
+
+/// Everything in this PC's Victory save that is not a story save, so the import keeps it.
+/// Victory replaces the whole saves folder on import (it keeps only the game settings), so the
+/// profile ('Player') and any other non-story container are carried over unchanged.
+/// Reading them also proves that Victory still uses the slot layout this tool writes.
+pub fn read_victory_profile(log: Log) -> Result<Vec<Container>> {
+    let Some(folder) = victory_save_folder() else {
+        log("No Victory saves found on this PC: the game makes a new profile after the import.");
+        return Ok(Vec::new());
+    };
+    let mut slots: Vec<String> = std::fs::read_dir(&folder)?
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    slots.sort();
+    let (mut keep, mut good, mut bad) = (Vec::new(), 0, Vec::new());
+    for slot in slots {
+        if !slot.contains('~') {
+            continue;
+        }
+        let name = slot.split('~').next().unwrap().to_string();
+        if name.starts_with("SettingsProfileSettings") {
+            continue; // Victory keeps the game settings itself
+        }
+        let got = if slot == slot_folder(&name) { read_container(&folder, &slot) } else { None };
+        match got {
+            None => bad.push(slot),
+            Some((ver, files)) => {
+                good += 1;
+                if !name.starts_with("SARC") {
+                    keep.push((slot, ver, files)); // story saves are replaced by the PS5 ones
+                }
+            }
+        }
+    }
+    if !bad.is_empty() && good == 0 {
+        return Err(Error::user(format!(
+            "Victory's saves use a layout this tool does not know ({}).\nStopping so nothing gets broken. Please open an issue on GitHub.",
+            bad.join(", ")
+        )));
+    }
+    let lost: Vec<String> = bad.iter().filter(|s| !s.starts_with("SARC")).map(|s| s.split('~').next().unwrap().to_string()).collect();
+    if !lost.is_empty() {
+        return Err(Error::user(format!(
+            "Could not read your Victory profile ({}) cleanly.\nIf the game is saving right now, wait a few seconds and try again.\nStopping so your profile isn't lost. If it keeps happening, please open an issue on GitHub.",
+            lost.join(", ")
+        )));
+    }
+    for s in &bad {
+        log(&format!("note: your old Victory save {} looks damaged; it is replaced by the import anyway.", s.split('~').next().unwrap()));
+    }
+    if keep.is_empty() {
+        log("No Victory profile found on this PC: the game makes a new one after the import.");
+    } else {
+        let list: Vec<String> = keep.iter().map(|(s, v, _)| format!("{} ({})", s.split('~').next().unwrap(), v)).collect();
+        log(&format!("Keeping your Victory profile: {}", list.join(", ")));
+    }
+    Ok(keep)
+}

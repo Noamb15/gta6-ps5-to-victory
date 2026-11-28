@@ -1,0 +1,66 @@
+//! GTA VI save converter: PS5 <-> Victory (the Xbox Series build on PC).
+//!
+//! PS5 and Xbox story saves (`SARC` files, "ASAV" containers) are encrypted with the same key, so the
+//! encrypted data is copied unchanged. Only the platform parts are rebuilt: the header version
+//! (1 = PS5, 2 = Xbox), the header checksum, the 32-byte integrity trailer, and the slot files.
+//! Every converted save is decrypted again and checked against the original before anything is written.
+
+pub mod asav;
+pub mod files;
+pub mod params;
+pub mod ps5_to_victory;
+pub mod victory;
+pub mod victory_to_ps5;
+
+use std::fmt;
+
+/// An error. `User` errors are problems the user can fix and are shown as-is.
+#[derive(Debug)]
+pub enum Error {
+    User(String),
+    Other(String),
+}
+
+impl Error {
+    pub fn user(msg: impl Into<String>) -> Self {
+        Error::User(msg.into())
+    }
+    pub fn other(msg: impl Into<String>) -> Self {
+        Error::Other(msg.into())
+    }
+    pub fn is_user(&self) -> bool {
+        matches!(self, Error::User(_))
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::User(m) | Error::Other(m) => f.write_str(m),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Error::Other(e.to_string())
+    }
+}
+
+impl From<zip::result::ZipError> for Error {
+    fn from(e: zip::result::ZipError) -> Self {
+        Error::Other(e.to_string())
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Where log lines go (the console, a window, or a log file).
+pub type Log<'a> = &'a mut dyn FnMut(&str);
+
+/// A path as text, with Windows separators.
+pub fn show_path(p: &std::path::Path) -> String {
+    p.to_string_lossy().replace('/', "\\")
+}
