@@ -112,8 +112,10 @@ Played on PC and want to continue on your PS5? **[⬇ Victory-save-to-PS5.exe](h
 It's used as the template: a PS5 save holds files only your PS5 account can make, so the result works on **your** PS5.
 Get a fresh one from your PS5 if you can.
 
-**1. Open the app.** Your Victory saves are found on this PC by themselves (or press **Choose...** and pick a zip made by F1 ➜ EXPORT SAVE).
-   It asks for your **decrypted PS5 save zip**, then **where to save**.
+**1. Open the app.** Step 1 already shows your Victory saves folder, found by itself.
+   To use a zip made by F1 ➜ EXPORT SAVE instead, press **Choose...** there.
+   Then it asks for your **decrypted PS5 save zip** (from Garlic, e.g. `PPSA38500_saves_dec.zip`), and where to save the new zip in a normal **Save as** window.
+   If you pick the wrong zip (a Victory save instead of your PS5 save, or the other way round), it tells you and asks again.
 
 ![The Victory to PS5 app when it opens](docs/images/to-ps5-1-opened.png)
 

@@ -20,7 +20,6 @@ import victory_to_ps5 as rev
 
 APP_NAME = "GTA VI - Victory save to PS5"
 SETTINGS = os.path.join(os.environ.get("LOCALAPPDATA") or core.HERE, "gta6-ps5-to-victory", "settings-to-ps5.json")
-THIS_PC = "This PC's Victory saves"
 
 
 def load_settings():
@@ -47,7 +46,7 @@ class App:
         self.source = None                          # None = this PC's Victory saves
         self.source_text = tk.StringVar()
         self.ps5 = tk.StringVar()
-        self.dest = tk.StringVar(value=self.settings.get("dest", ""))
+        self.dest = tk.StringVar()                   # the new zip; asked every time ("Save as")
         self.status = tk.StringVar(value="Choose your files to start.")
         self.q = queue.Queue()
         self.out_path = None
@@ -74,7 +73,7 @@ class App:
         ttk.Entry(f, textvariable=self.ps5, state="readonly").grid(row=2, column=1, sticky="ew", padx=6, pady=4)
         ttk.Button(f, text="Choose...", command=self.pick_ps5).grid(row=2, column=2)
 
-        ttk.Label(f, text="3. Save it in:").grid(row=3, column=0, sticky="w")
+        ttk.Label(f, text="3. Save as:").grid(row=3, column=0, sticky="w")
         ttk.Entry(f, textvariable=self.dest, state="readonly").grid(row=3, column=1, sticky="ew", padx=6, pady=4)
         ttk.Button(f, text="Choose...", command=self.pick_dest).grid(row=3, column=2)
 
@@ -98,9 +97,11 @@ class App:
         self.log("Step 1: your Victory saves are found on this PC by themselves (or choose a zip from F1 > EXPORT SAVE).")
         self.log("Step 2: choose your decrypted PS5 save zip (from Garlic Save Manager). It holds your PS5 account's")
         self.log("        files, so the result works on YOUR PS5. Your PS5 needs a save in each slot you bring back.")
-        self.log("Step 3: choose where to save. Then encrypt the result with Garlic Save Manager and put it on your PS5.\n")
-        if core.victory_save_folder():
-            self.source_text.set(THIS_PC + " (found)")
+        self.log("Step 3: choose where to save the new zip (a normal \"Save as\" window).")
+        self.log("Then encrypt the new zip with Garlic Save Manager and put it on your PS5.\n")
+        found = core.victory_save_folder()
+        if found:   # show Victory's own saves folder (…\victory\data\7952987A\saves), wherever Victory keeps it
+            self.source_text.set(os.path.normpath(os.path.dirname(os.path.dirname(found))))
         root.after(100, self.pump)
         root.after(300, lambda: self.first_run())
 
@@ -129,35 +130,55 @@ class App:
             self.start()
 
     def pick_source(self):
-        p = filedialog.askopenfilename(
-            parent=self.root, title="Choose a Victory save zip (made by the in-game F1 menu > EXPORT SAVE)",
-            initialdir=self.settings.get("source_dir") or ("C:\\Games" if os.path.isdir("C:\\Games") else None),
-            filetypes=[("Zip files", "*.zip"), ("All files", "*.*")])
-        if p:
+        while True:
+            p = filedialog.askopenfilename(
+                parent=self.root, title="Step 1 of 3: choose a Victory save zip (made by the in-game F1 menu > EXPORT SAVE)",
+                initialdir=self.settings.get("source_dir") or ("C:\\Games" if os.path.isdir("C:\\Games") else None),
+                filetypes=[("Zip files", "*.zip"), ("All files", "*.*")])
+            if not p:
+                return False
+            if rev.zip_kind(p) == "ps5":
+                messagebox.showwarning(APP_NAME, "That zip is your PS5 save, not a Victory save.\n\n"
+                                       "For step 1, choose a zip made by F1 > EXPORT SAVE in the game\n"
+                                       "(they are in the Saves folder next to your game).", parent=self.root)
+                continue
             self.source = os.path.normpath(p)
             self.source_text.set(self.source)
             self.settings["source_dir"] = os.path.dirname(p)
             save_settings(self.settings)
-        return bool(p)
+            return True
 
     def pick_ps5(self):
-        p = filedialog.askopenfilename(
-            parent=self.root, title="Choose your DECRYPTED PS5 save zip (from Garlic Save Manager)",
-            initialdir=self.settings.get("ps5_dir") or os.path.expanduser("~\\Downloads"),
-            filetypes=[("Zip files", "*.zip"), ("All files", "*.*")])
-        if p:
+        while True:
+            p = filedialog.askopenfilename(
+                parent=self.root,
+                title="Step 2 of 3: choose your DECRYPTED PS5 save zip (from Garlic Save Manager, e.g. PPSA38500_saves_dec.zip)",
+                initialdir=self.settings.get("ps5_dir") or os.path.expanduser("~\\Downloads"),
+                filetypes=[("Zip files", "*.zip"), ("All files", "*.*")])
+            if not p:
+                return False
+            if rev.zip_kind(p) == "victory":
+                messagebox.showwarning(APP_NAME, "That zip is a Victory save (made by F1 > EXPORT SAVE), not your PS5 save.\n\n"
+                                       "For step 2, choose the zip you got from Garlic Save Manager\n"
+                                       "(for example PPSA38500_saves_dec.zip, usually in your Downloads).", parent=self.root)
+                continue
             self.ps5.set(os.path.normpath(p))
             self.settings["ps5_dir"] = os.path.dirname(p)
             save_settings(self.settings)
-        return bool(p)
+            return True
 
     def pick_dest(self):
-        p = filedialog.askdirectory(
-            parent=self.root, mustexist=True, title="Where to save the PS5 save?",
-            initialdir=self.dest.get() or os.path.expanduser("~\\Downloads"))
+        start = os.path.dirname(self.dest.get()) if self.dest.get() else (
+            self.settings.get("dest_dir") or os.path.expanduser("~\\Downloads"))
+        p = filedialog.asksaveasfilename(
+            parent=self.root, title="Step 3 of 3: save the new PS5 save as...",
+            initialdir=start, initialfile=rev.OUT_NAME, defaultextension=".zip",
+            filetypes=[("Zip files", "*.zip")])
         if p:
+            if not p.lower().endswith(".zip"):
+                p += ".zip"
             self.dest.set(os.path.normpath(p))
-            self.settings["dest"] = self.dest.get()
+            self.settings["dest_dir"] = os.path.dirname(self.dest.get())
             save_settings(self.settings)
         return bool(p)
 
@@ -172,7 +193,7 @@ class App:
             messagebox.showinfo(APP_NAME, "Choose your decrypted PS5 save zip (step 2).", parent=self.root)
             return
         if not self.dest.get():
-            messagebox.showinfo(APP_NAME, "Choose where to save it (step 3).", parent=self.root)
+            messagebox.showinfo(APP_NAME, "Choose where to save the new zip (step 3).", parent=self.root)
             return
         self.busy = True
         self.go.state(["disabled"])

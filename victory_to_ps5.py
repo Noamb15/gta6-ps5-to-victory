@@ -95,6 +95,10 @@ def read_victory_saves(source, log=print):
                 best[n] = (ver, "%s/v%d" % (n, ver), data)
         found = {n: (d, data) for n, (_, d, data) in best.items()}
     if not found:
+        if source not in (None, "", "-") and any("sdimg_" in n for n, _ in core.iter_files(source)):
+            raise UserError("The zip you chose as your Victory saves is a PS5 save, not a Victory save.\n"
+                            "Use your Victory saves folder (step 1 fills it in by itself),\n"
+                            "or choose a zip made by F1 > EXPORT SAVE.")
         raise UserError("No Victory story saves (SARC) were found there.\n"
                         "Save in the game first, or choose a zip made by F1 > EXPORT SAVE.")
     return dict(sorted(found.items()))
@@ -130,6 +134,20 @@ def read_template(path):
             with zipfile.ZipFile(io.BytesIO(data)) as z2:
                 return [(i.filename, i, b"" if i.is_dir() else z2.read(i)) for i in z2.infolist()]
         return [(i.filename, i, b"" if i.is_dir() else z.read(i)) for i in infos]
+
+
+def zip_kind(path):
+    """A quick look at a chosen zip/folder: 'ps5' (decrypted PS5 save), 'victory' (Victory save) or None."""
+    try:
+        names = [n.replace("\\", "/") for n, _ in core.iter_files(path)] if os.path.isdir(path) else \
+                [i.filename for i in zipfile.ZipFile(path).infolist()]
+    except Exception:
+        return None
+    if any("sdimg_" in n for n in names):
+        return "ps5"
+    if any(n.startswith("saves/") or "/saves/" in n for n in names):
+        return "victory"
+    return None
 
 
 def ps5_slot_files(entries, tool):
@@ -202,6 +220,12 @@ def run(ps5_template, victory_source, target, log=print):
     entries = read_template(ps5_template)
     where = ps5_slot_files(entries, tool)
     if not where:
+        if any(n.replace("\\", "/").startswith("saves/") or (d[:4] == b"ASAV" and d[4:8] == b"\2\0\0\0")
+               for n, _, d in entries):
+            raise UserError("The zip you chose as your PS5 save is a Victory save (made by F1 > EXPORT SAVE),\n"
+                            "not your PS5 save.\n\n"
+                            "For your PS5 save, choose the zip from Garlic Save Manager\n"
+                            "(for example PPSA38500_saves_dec.zip, usually in your Downloads).")
         raise UserError("No PS5 GTA VI story saves were found in your PS5 save.\n"
                         "Choose the zip from your PS5 save tool AFTER decrypting it (Garlic Save Manager).")
     log("  it has these story save slots: %s\n" % ", ".join(sorted(where)))
