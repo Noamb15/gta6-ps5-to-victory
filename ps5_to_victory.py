@@ -2,17 +2,14 @@
 """
 GTA VI: PS5 save  ->  Victory (Xbox) import zip
 
-Give it:
-  1. your PS5 GTA VI save, already decrypted by a PS5 save tool (zip, folder or single SARC file)
-  2. one save export zip made by Victory's "Export" button (used for your Victory profile + settings)
+Give it your PS5 GTA VI save, already decrypted by a PS5 save tool (the zip from Garlic Save
+Manager, a folder, or a single SARC file). It makes a zip for Victory's F1 menu > IMPORT SAVE.
 
-It gives you:
-  a zip you can import with Victory's "Import" button.
-
-Easiest way: put the files in the numbered folders and double-click convert.bat.
+Easiest: the app (PS5-save-to-Victory.exe), or put the save in 1-put-ps5-save-here and
+double-click convert.bat.
 Command line:
-  python ps5_to_victory.py                                  (uses the numbered folders)
-  python ps5_to_victory.py <ps5 save> <victory export.zip> [output.zip]
+  python ps5_to_victory.py                            (uses the numbered folders)
+  python ps5_to_victory.py <ps5 save> [where to save: a folder or a .zip name]
 
 How it works (short):
   PS5 and Xbox story saves (SARC files) use the same game encryption key, so the encrypted save
@@ -21,7 +18,7 @@ How it works (short):
     - the 32-byte integrity trailer at the end of the file
     - the per-slot "1" (save header) and "manifest" files Victory/Xbox expects
   Every converted save is decrypted again and checked against the original PS5 data before the
-  zip is written.
+  zip is written. Your Victory profile (Player save) is added from this PC if it is found.
 """
 import hashlib
 import importlib.util
@@ -47,8 +44,7 @@ else:
     TOOL_PATH = os.path.join(HERE, "third_party", "gta6_save_tool.py")
 
 PS5_DIR = os.path.join(HERE, "1-put-ps5-save-here")
-EXPORT_DIR = os.path.join(HERE, "2-put-victory-export-here")
-OUT_DIR = os.path.join(HERE, "3-your-import-file")
+OUT_DIR = os.path.join(HERE, "2-your-import-file")
 
 HDR = 0x170
 M32 = 0xFFFFFFFF
@@ -256,86 +252,102 @@ def read_ps5_saves(tool, path):
     return {slot: [(label, data) for _, label, data in found[slot]] for slot in sorted(found)}, notes
 
 
-def read_victory_export(path):
-    if not zipfile.is_zipfile(path):
-        raise UserError("This is not a zip file: %s\nUse the zip made by Victory's F1 menu > EXPORT SAVE." % path)
-    with zipfile.ZipFile(path) as z:
-        entries = [(i, b"" if i.is_dir() else z.read(i)) for i in z.infolist()]
-    root = None
-    for info, _ in entries:
-        parts = info.filename.split("/")
-        if len(parts) >= 4 and parts[0] == "saves" and "~" in parts[3]:
-            root = "/".join(parts[:3]) + "/"
-            break
-    if root is None:
-        raise UserError("This zip does not look like a Victory save export (no saves/... folder):\n  %s" % path)
-    return root, entries
+# ----------------------------------------------------------------------------------------------
+# Victory's save layout. These names are fixed in Victory's own code (save_share.rs).
+# ----------------------------------------------------------------------------------------------
+TITLE_ID = "7952987A"
+VICTORY_USER = "0009000000000001"                       # Victory's one player
+VICTORY_SCID = "00000000-0000-0000-0000-00007952987a"   # GTA VI
+ZIP_ROOT = "saves/%s/%s/" % (VICTORY_USER, VICTORY_SCID)
+OUT_NAME = "PS5 save for Victory import.zip"
 
 
-def check_export_format(root, entries):
-    """Rebuild the '1' and 'manifest' files of every slot in the export and compare. This makes sure
-    Victory still uses the save layout this tool writes."""
-    files = {i.filename: d for i, d in entries if not i.is_dir()}
-    checked = 0
-    for fn, data in files.items():
-        if fn.startswith(root) and fn.endswith("/0"):
-            folder = fn[len(root):].split("/")[0]
-            name = folder.split("~")[0]
-            base = fn[:-1]
-            if folder != slot_folder(name):
-                raise UserError("Unexpected slot folder name in the Victory export: %s" % folder)
-            if files.get(base + "1") != build_header_file(data) or files.get(base + "manifest") != build_manifest(name):
-                raise UserError("The Victory export uses a save layout this tool does not know (%s).\n"
-                                "Stopping so nothing gets broken." % folder)
+def victory_save_folders():
+    """Where Victory may keep this PC's GTA VI saves (the first one that exists is used)."""
+    bases = []
+    if os.environ.get("VICTORY_DATA_DIR"):
+        bases.append(os.environ["VICTORY_DATA_DIR"])
+    if os.environ.get("VICTORY_HOME"):
+        bases.append(os.path.join(os.environ["VICTORY_HOME"], "data"))
+    if os.environ.get("LOCALAPPDATA"):
+        bases.append(os.path.join(os.environ["LOCALAPPDATA"], "victory", "data"))
+    return [os.path.join(b, TITLE_ID, "saves", VICTORY_USER, VICTORY_SCID) for b in bases]
+
+
+def read_victory_profile(log=print):
+    """This PC's Victory profile (the 'Player' save), so the import keeps it: Victory replaces the
+    whole saves folder on import, and without it the game would start a fresh profile.
+    It also checks that Victory still uses the slot layout this tool writes.
+    Returns (folder name, version folder, {file: bytes}) or None."""
+    for folder in victory_save_folders():
+        if not os.path.isdir(folder):
+            continue
+        checked, player = 0, None
+        for slot in sorted(os.listdir(folder)):
+            name = slot.split("~")[0]
+            if "~" not in slot or name.startswith("SettingsProfileSettings"):
+                continue
+            versions = [v for v in os.listdir(os.path.join(folder, slot)) if v[:1] == "v" and v[1:].isdigit()]
+            if not versions:
+                continue
+            ver = max(versions, key=lambda v: int(v[1:]))
+            try:
+                files = {fn: open(os.path.join(folder, slot, ver, fn), "rb").read() for fn in ("0", "1", "manifest")}
+            except OSError:
+                continue
+            if (slot != slot_folder(name) or files["1"] != build_header_file(files["0"])
+                    or files["manifest"] != build_manifest(name)):
+                raise UserError("Victory's saves use a layout this tool does not know (%s).\n"
+                                "Stopping so nothing gets broken. Please open an issue on GitHub." % slot)
             checked += 1
-    if checked == 0:
-        raise UserError("The Victory export has no saves in it. Start the game once, save, and export again.")
-    return checked
+            if name == "Player":
+                player = (slot, ver, files)
+        if player:
+            log("Victory profile found (%d of your Victory saves checked)." % checked)
+            return player
+    log("No Victory profile found on this PC: the game makes a new one after the import.")
+    return None
 
 
 # ----------------------------------------------------------------------------------------------
 # Output
 # ----------------------------------------------------------------------------------------------
-def write_import_zip(out_path, root, export_entries, slots):
-    written = set()
-    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
-        def add_dirs(path):
-            parts = path.rstrip("/").split("/")
-            for n in range(1, len(parts) + (1 if path.endswith("/") else 0)):
-                d = "/".join(parts[:n]) + "/"
-                if d not in written:
-                    z.writestr(zipfile.ZipInfo(d, time.localtime()[:6]), b"")
-                    written.add(d)
-
-        for info, data in export_entries:
-            rel = info.filename
-            if rel.startswith(root) and rel[len(root):].startswith("SARC"):
-                continue                     # drop the Victory story saves, the PS5 ones replace them
-            if info.is_dir():
-                add_dirs(rel)
-                continue
-            if "/" in rel:
-                add_dirs(rel.rsplit("/", 1)[0] + "/")
-            z.writestr(info, data, zipfile.ZIP_DEFLATED)
-            written.add(rel)
-        for name, f0 in slots:
-            base = root + slot_folder(name) + "/v1/"
-            add_dirs(base)
-            for fn, data in (("0", f0), ("1", build_header_file(f0)), ("manifest", build_manifest(name))):
-                z.writestr(zipfile.ZipInfo(base + fn, time.localtime()[:6]), data, zipfile.ZIP_DEFLATED)
+def write_import_zip(out_path, slots, player=None):
+    """The zip Victory's F1 > IMPORT SAVE reads: saves/<player>/<title>/<slot>/v1/{0,1,manifest}.
+    No 'storage' folder, so Victory keeps the player's own."""
+    files = []
+    if player:
+        slot, ver, data = player
+        files += [("%s%s/%s/%s" % (ZIP_ROOT, slot, ver, fn), data[fn]) for fn in ("0", "1", "manifest")]
+    for name, f0 in slots:
+        base = "%s%s/v1/" % (ZIP_ROOT, slot_folder(name))
+        files += [(base + "0", f0), (base + "1", build_header_file(f0)), (base + "manifest", build_manifest(name))]
+    dirs = sorted({"/".join(p.split("/")[:i]) + "/" for p, _ in files for i in range(1, p.count("/") + 1)})
+    when = time.localtime()[:6]
+    part = out_path + ".part"            # Victory lists only .zip files, so it never sees a half-written one
+    with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
+        for d in dirs:
+            z.writestr(zipfile.ZipInfo(d, when), b"")
+        for p, data in files:
+            z.writestr(zipfile.ZipInfo(p, when), data, zipfile.ZIP_DEFLATED)
+    os.replace(part, out_path)
 
 
-def pick_single(folder, what, zip_only=False):
+def output_path(target):
+    """target: a folder (the game's Saves folder, or the game folder itself) or a .zip file name."""
+    if target.lower().endswith(".zip"):
+        return target
+    if os.path.isfile(os.path.join(target, "game_scarlett_master.exe")):
+        target = os.path.join(target, "Saves")        # the game folder was chosen: use its Saves folder
+    os.makedirs(target, exist_ok=True)
+    return free_name(os.path.join(target, OUT_NAME))
+
+
+def pick_single(folder, what):
     items = [os.path.join(folder, f) for f in os.listdir(folder)
              if f.lower() != "readme.txt" and not f.startswith(".")] if os.path.isdir(folder) else []
-    if zip_only:
-        items = [p for p in items if p.lower().endswith(".zip")]
     if not items:
         raise UserError("Nothing found in '%s'.\nPut %s there first." % (os.path.basename(folder), what))
-    if len(items) > 1 and zip_only:
-        items.sort(key=os.path.getmtime, reverse=True)
-        print("More than one zip in %s, using the newest: %s" % (os.path.basename(folder), os.path.basename(items[0])))
-        return items[0]
     return folder if len(items) > 1 else items[0]
 
 
@@ -349,39 +361,34 @@ def free_name(path):
     return "%s (%d)%s" % (stem, n, ext)
 
 
+NEXT_STEPS = ("Next: make sure this zip is in the Saves folder next to your game (where Victory puts its\n"
+              "export zips). In the game press F1 > IMPORT SAVE, pick it, and restart the game.")
+
+
 def main(argv):
     try:   # mission names can be in any language; never crash a console that can't show them
         sys.stdout.reconfigure(errors="replace")
     except Exception:
         pass
     print("GTA VI  PS5 save -> Victory import zip\n")
-    if len(argv) in (3, 4):
-        ps5_path, export_path = argv[1], argv[2]
-        out_path = argv[3] if len(argv) == 4 else free_name(os.path.join(os.getcwd(), "Victory-import-PS5.zip"))
+    if len(argv) in (2, 3):
+        ps5_path = argv[1]
+        target = argv[2] if len(argv) == 3 else os.getcwd()
     elif len(argv) == 1:
-        ps5_path = pick_single(PS5_DIR, "your decrypted PS5 save (zip or folder)")
-        export_path = pick_single(EXPORT_DIR, "a save export zip from Victory (F1 menu > EXPORT SAVE)", zip_only=True)
-        os.makedirs(OUT_DIR, exist_ok=True)
-        out_path = free_name(os.path.join(OUT_DIR, "Victory-import-PS5.zip"))
+        ps5_path = pick_single(PS5_DIR, "your decrypted PS5 save (the zip from Garlic Save Manager)")
+        target = OUT_DIR
     else:
         print(__doc__)
         return 2
-
-    run(ps5_path, export_path, out_path)
-    print("Next: copy this zip into the Saves folder next to your game (where Victory puts its\n"
-          "export zips). In the game press F1 > IMPORT SAVE, pick it, and restart the game.")
+    run(ps5_path, target)
+    print(NEXT_STEPS)
     return 0
 
 
-def run(ps5_path, export_path, out_path, log=print):
+def run(ps5_path, target, log=print):
     """The whole conversion. Used by the command line, convert.bat and the .exe.
-    Returns (number of converted saves, list of skipped slot names)."""
+    target: where to save (a folder, or a .zip name). Returns (zip path, saves converted, skipped)."""
     tool = load_tool(log)
-
-    log("Reading Victory export: %s" % export_path)
-    root, entries = read_victory_export(export_path)
-    n = check_export_format(root, entries)
-    log("  OK (%d slots checked)\n" % n)
 
     log("Reading PS5 save: %s" % ps5_path)
     ps5, notes = read_ps5_saves(tool, ps5_path)
@@ -400,8 +407,7 @@ def run(ps5_path, export_path, out_path, log=print):
                 log("  %s  copy '%s' is damaged (%s), trying the next copy..." % (name, label, e))
                 continue
             when = time.strftime("%Y-%m-%d %H:%M", time.localtime(hdr["timestamp"]))
-            title = hdr["title"]
-            log("  %s  %s  %-32s  OK  (from %s)" % (name, when, title, label))
+            log("  %s  %s  %-32s  OK  (from %s)" % (name, when, hdr["title"], label))
             slots.append((name, f0))
             break
         else:
@@ -413,12 +419,15 @@ def run(ps5_path, export_path, out_path, log=print):
                         "does not support yet. Please open an issue on GitHub with the messages above.")
     if skipped:
         log("\nNote: if a save was skipped but works on your PS5, please open an issue on GitHub.")
+    log("")
 
-    write_import_zip(out_path, root, entries, slots)
+    player = read_victory_profile(log)
+    out_path = output_path(target)
+    write_import_zip(out_path, slots, player)
     log("\n%d save(s) converted%s." % (len(slots), ", %d skipped: %s" % (len(skipped), ", ".join(skipped))
                                           if skipped else ""))
     log("\nDone! Your import file is:\n  %s\n" % out_path)
-    return len(slots), skipped
+    return out_path, len(slots), skipped
 
 
 if __name__ == "__main__":

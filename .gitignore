@@ -1,7 +1,6 @@
 # your own saves and results never go into git
 1-put-ps5-save-here/*
-2-put-victory-export-here/*
-3-your-import-file/*
+2-your-import-file/*
 !*/README.txt
 *.zip
 
