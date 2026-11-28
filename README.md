@@ -117,7 +117,7 @@ Get a fresh one from your PS5 if you can.
    Then it asks for your **decrypted PS5 save zip** (from Garlic, e.g. `PPSA38500_saves_dec.zip`), and where to save the new zip in a normal **Save as** window.
    If you pick the wrong zip (a Victory save instead of your PS5 save, or the other way round), it tells you and asks again.
 
-![The Victory to PS5 app when it opens](docs/images/to-ps5-1-opened.png)
+![The Victory to PS5 app when it opens](docs/images/to-ps5-1-app-opened.png)
 
 **2. Done!** You get **`Victory save for PS5 (decrypted).zip`**, laid out exactly like your PS5 save zip.
 
@@ -171,11 +171,11 @@ Safety checks on every run:
 
 All the conversion code is in [`ps5_to_victory.py`](ps5_to_victory.py) (under 500 lines with comments).
 The way back is [`victory_to_ps5.py`](victory_to_ps5.py): the same steps in reverse (version `2` ➜ `1`).
-The app windows are [`app.py`](app.py) and [`app_to_ps5.py`](app_to_ps5.py). They run the exact same conversion code.
+The app windows are [`app.py`](app.py) and [`app_to_ps5.py`](app_to_ps5.py), built with Qt ([PySide6](https://doc.qt.io/qtforpython/)) on the shared look in [`ui_qt.py`](ui_qt.py). They run the exact same conversion code.
 
 ### Build the .exe yourself
 
-Install Python 3.8+, then double-click **`build_exe.bat`**. It installs [PyInstaller](https://pyinstaller.org) in a separate `.buildenv` folder and creates `dist\PS5-save-to-Victory.exe` and `dist\Victory-save-to-PS5.exe`.
+Install Python 3.8+, then double-click **`build_exe.bat`**. It installs [PyInstaller](https://pyinstaller.org) and PySide6 in a separate `.buildenv` folder and creates `dist\PS5-save-to-Victory.exe` and `dist\Victory-save-to-PS5.exe`.
 
 ## Credits
 
@@ -190,6 +190,7 @@ This was only possible thanks to:
 - **[Marvisak](https://github.com/Marvisak)**: [VIctory](https://github.com/Marvisak/VIctory), the Xbox Series compatibility layer itself, and
   **[readmet3xt-lab](https://github.com/readmet3xt-lab)**: [foxhound](https://github.com/readmet3xt-lab/foxhound), plus everyone else credited in their READMEs.
 - **Garlic Save Manager**: for decrypting PS5 saves.
+- **[Qt for Python (PySide6)](https://doc.qt.io/qtforpython/)**: the app windows. PySide6 is LGPL-3.0; it is bundled unchanged in the `.exe` files.
 - Built by [Noamb15](https://github.com/Noamb15) with help from Claude (Anthropic).
 
 ## Disclaimer
