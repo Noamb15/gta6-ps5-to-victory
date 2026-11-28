@@ -1,6 +1,6 @@
-# GTA VI: PS5 save ⇄ Victory
+![GTA VI save converter: PS5 ⇄ Victory](docs/images/banner.png)
 
-![The three apps](docs/images/icons.png)
+# GTA VI: PS5 save ⇄ Victory
 
 Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series build), **and take it back to your PS5** afterwards.
 
