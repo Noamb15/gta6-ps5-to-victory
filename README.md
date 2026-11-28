@@ -101,6 +101,11 @@ If a save is damaged and has no backup, that one save is skipped (it tells you w
 
 ## Victory ➜ PS5: take your save back
 
+> [!WARNING]
+> # ⚠️ NOT TESTED YET ON A REAL PS5
+> Nobody has loaded a save made by this app on a PS5 yet. **Keep a backup of your original PS5 save** before trying it.
+> If you try it, please tell us in an issue whether it worked.
+
 Played on PC and want to continue on your PS5? **[⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe)**
 
 **What you need:** your **decrypted PS5 save zip** (from Garlic Save Manager, made from your own PS5).
