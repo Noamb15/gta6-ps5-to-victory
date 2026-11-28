@@ -4,7 +4,8 @@ Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series bu
 
 You give it your decrypted PS5 save. It gives you a `.zip` that Victory's **Import** button accepts.
 
-> Tested and working: 5 PS5 story saves were converted and loaded in Victory with game build 1.0.2.1.
+> Tested and working: real PS5 story saves were converted and loaded in Victory with game build 1.0.2.1.
+> Also tested with: only the autosave, a single save, 13 saves, only PS5 backup copies, damaged saves, and the Garlic zip as-is.
 
 ---
 
@@ -21,7 +22,9 @@ You give it your decrypted PS5 save. It gives you a `.zip` that Victory's **Impo
 
 1. **Download this repo:** click the green **Code** button ➜ **Download ZIP**, then unzip it anywhere.
 2. **In Victory, press Export.** Put that `.zip` into the folder **`2-put-victory-export-here`**.
-3. **Put your decrypted PS5 save** (the zip or the folder from your PS5 save tool) into **`1-put-ps5-save-here`**.
+3. **Put your decrypted PS5 save** into **`1-put-ps5-save-here`**.
+   The zip from **Garlic Save Manager** (like `PPSA38500_saves_dec.zip`) works **as-is**, no need to unzip it.
+   An unzipped folder works too.
 4. **Double-click `convert.bat`.** When it says **Done!**, your file is in **`3-your-import-file`**.
 5. **Close the game.** Copy `Victory-import-PS5.zip` into the **`Saves`** folder next to your game (the same place Victory puts its export zips). Then press **Import** in Victory.
 
@@ -37,11 +40,23 @@ python ps5_to_victory.py <ps5 save zip/folder/file> <victory export.zip> [output
 
 | From | What |
 |---|---|
-| Your **PS5 save** | All your story saves (`SARC0000`, `SARC0001`, …) with the same slot numbers |
+| Your **PS5 save** | **All** your story saves, with the same slot numbers, including the **autosave** |
 | Your **Victory export** | Your Victory profile (`Player`) and game settings |
 
 Your Victory story saves (including the Xbox autosave) are **left out**, so the game can't load them by mistake.
 Victory makes its own "backup before import" zip when you import, so your old saves are not lost.
+
+### Any number of saves works
+
+It doesn't matter if you have 1 save, 10 saves, or only the autosave. The tool finds every story save on its own:
+
+| Where it is on PS5 | What it is |
+|---|---|
+| `sdimg_SAVEDATASARC0000/SARC0000`, `…SARC0001`, … | your manual save slots |
+| `sdimg_sce_sdmemory/memory.dat` | the **autosave** (it becomes `SARC0015`, like on Xbox) |
+| `sdimg_sce_bu_…` | backup copies the PS5 keeps, used only if a main copy is damaged |
+
+If a save is damaged and has no backup, that one save is skipped (it tells you which), and all the others are still converted.
 
 ## Troubleshooting
 
@@ -67,7 +82,7 @@ Safety checks on every run:
 - Every converted save is decrypted again, and must give back **exactly** the same game data as your PS5 save, with all integrity checks passing.
 - Your input files are never changed. A new zip is always written, never overwriting an old one.
 
-All the code is in [`ps5_to_victory.py`](ps5_to_victory.py), about 350 lines with comments.
+All the code is in [`ps5_to_victory.py`](ps5_to_victory.py), under 400 lines with comments.
 
 ## Credits
 

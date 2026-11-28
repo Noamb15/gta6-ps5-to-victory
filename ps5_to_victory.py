@@ -166,32 +166,46 @@ def convert_slot(tool, raw):
 # ----------------------------------------------------------------------------------------------
 # Input readers
 # ----------------------------------------------------------------------------------------------
+def iter_zip(name, data):
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            inner = z.read(info)
+            if info.filename.lower().endswith(".zip") and zipfile.is_zipfile(io.BytesIO(inner)):
+                for item in iter_zip(name + "!" + info.filename, inner):   # zip inside a zip
+                    yield item
+            else:
+                yield name + "!" + info.filename, inner
+
+
 def iter_files(path):
-    """Yield (name, bytes) for every file in a folder, zip, or single file."""
+    """Yield (name, bytes) for every file in a folder, zip (also zips inside zips), or single file."""
     if os.path.isdir(path):
         for root, _, files in os.walk(path):
-            for fn in files:
-                p = os.path.join(root, fn)
-                if fn.lower().endswith(".zip"):
-                    for item in iter_files(p):
-                        yield item
-                else:
-                    with open(p, "rb") as f:
-                        yield p, f.read()
-    elif zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as z:
-            for info in z.infolist():
-                if not info.is_dir():
-                    yield path + "!" + info.filename, z.read(info)
+            for fn in sorted(files):
+                for item in iter_files(os.path.join(root, fn)):
+                    yield item
     elif os.path.isfile(path):
         with open(path, "rb") as f:
-            yield path, f.read()
+            data = f.read()
+        if path.lower().endswith(".zip") and zipfile.is_zipfile(io.BytesIO(data)):
+            for item in iter_zip(path, data):
+                yield item
+        else:
+            yield path, data
     else:
         raise UserError("Not found: %s" % path)
 
 
 def read_ps5_saves(tool, path):
-    found = {}       # slot name -> (is_backup, timestamp, raw)
+    """Find every PS5 story save, wherever it is:
+      - manual saves:  sdimg_SAVEDATASARCnnnn/SARCnnnn
+      - the autosave:  sdimg_sce_sdmemory/memory.dat  (a 2 MB file; the save is at its start)
+      - backup copies: sdimg_sce_bu_* (used only if the main copy is missing or damaged)
+    The slot name (SARC0000, SARC0015, ...) is read from inside each save, so any number of
+    slots works. Returns {slot name: [(label, raw), ...]} with the best copy first."""
+    found = {}
     for name, data in iter_files(path):
         if data[:4] != b"ASAV" or len(data) < HDR:
             continue
@@ -201,18 +215,19 @@ def read_ps5_saves(tool, path):
             continue
         if not (hdr["slot"].startswith("SARC") and hdr["version"] == 1 and hdr["flags"] == 0x180):
             continue
-        is_backup = "sce_bu" in name.replace("\\", "/")   # PS5 keeps backup copies in sdimg_sce_bu_*
-        key = (not is_backup, hdr["timestamp"])
-        old = found.get(hdr["slot"])
-        if old is None or key > (not old[0], old[1]):
-            found[hdr["slot"]] = (is_backup, hdr["timestamp"], data)
+        norm = name.replace("\\", "/")
+        is_backup = "sce_bu" in norm                         # PS5 backup copies live in sdimg_sce_bu_*
+        label = norm.split("/")[-1].split("!")[-1] + (" (PS5 backup copy)" if is_backup else "")
+        found.setdefault(hdr["slot"], []).append(((not is_backup, hdr["timestamp"]), label, data))
+    for slot in found:
+        found[slot].sort(key=lambda c: c[0], reverse=True)   # main copy first, then newest
     if not found:
         raise UserError(
             "No PS5 GTA VI story saves (SARC files) were found in:\n  %s\n\n"
             "Make sure it is the save AFTER decrypting it with a PS5 save tool\n"
             "(for example Garlic Save Manager). You should see folders like\n"
             "'sdimg_SAVEDATASARC0000' with a file called 'SARC0000' inside." % path)
-    return {k: v[2] for k, v in sorted(found.items())}
+    return {slot: [(label, data) for _, label, data in found[slot]] for slot in sorted(found)}
 
 
 def read_victory_export(path):
@@ -333,16 +348,29 @@ def main(argv):
     ps5 = read_ps5_saves(tool, ps5_path)
     print("  found %d story save(s)\n" % len(ps5))
 
-    slots = []
+    slots, skipped = [], []
     print("Converting:")
-    for name, raw in ps5.items():
-        f0, hdr = convert_slot(tool, raw)
-        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(hdr["timestamp"]))
-        title = hdr["title"].encode("ascii", "replace").decode("ascii")
-        print("  %s  %s  %-30s  OK" % (name, when, title))
-        slots.append((name, f0))
+    for name, candidates in ps5.items():
+        for label, raw in candidates:
+            try:
+                f0, hdr = convert_slot(tool, raw)
+            except Exception as e:
+                print("  %s  copy '%s' is damaged (%s), trying the next copy..." % (name, label, e))
+                continue
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(hdr["timestamp"]))
+            title = hdr["title"].encode("ascii", "replace").decode("ascii")
+            print("  %s  %s  %-32s  OK  (from %s)" % (name, when, title, label))
+            slots.append((name, f0))
+            break
+        else:
+            print("  %s  SKIPPED: no undamaged copy of this save was found" % name)
+            skipped.append(name)
+    if not slots:
+        raise UserError("None of the PS5 saves could be converted, so no zip was made.")
 
     write_import_zip(out_path, root, entries, slots)
+    print("\n%d save(s) converted%s." % (len(slots), ", %d skipped: %s" % (len(skipped), ", ".join(skipped))
+                                            if skipped else ""))
     print("\nDone! Your import file is:\n  %s\n" % out_path)
     print("Next: close the game, copy this zip into the Saves folder next to your game\n"
           "(the same place Victory puts its export zips), then use Victory's Import button.")
