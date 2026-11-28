@@ -2,3 +2,5 @@
 *.bat text eol=crlf
 *.txt text eol=crlf
 *.py text eol=lf
+.gitattributes export-ignore
+.gitignore export-ignore
