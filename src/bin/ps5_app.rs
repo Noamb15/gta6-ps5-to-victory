@@ -88,6 +88,7 @@ impl Converter for Ps5ToVictory {
                 ),
                 ("Save it in", "Your game's Saves folder, next to game_scarlett_master.exe (choosing the game folder works too)."),
             ],
+            icon: include_bytes!("../../assets/ps5-to-victory.rgba"),
         }
     }
     fn values(&self) -> Vec<String> {

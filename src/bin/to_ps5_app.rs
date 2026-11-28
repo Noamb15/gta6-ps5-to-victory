@@ -122,6 +122,7 @@ impl Converter for VictoryToPs5 {
                 ),
                 ("Save as", "Where to save the new PS5 save zip."),
             ],
+            icon: include_bytes!("../../assets/victory-to-ps5.rgba"),
         }
     }
     fn values(&self) -> Vec<String> {

@@ -44,6 +44,39 @@ pub const WARN_TEXT: Color32 = Color32::from_rgb(0xE9, 0xC8, 0x8A);
 pub const LINK: Color32 = Color32::from_rgb(0x8F, 0xB0, 0xFF);
 pub const X_URL: &str = "https://x.com/BusiNoam";
 
+/// Opens a web page in the default browser (the standard Windows way, with a fallback).
+/// With GTA6SAVE_OPEN_LOG set (tests), the address is written to that file instead.
+pub fn open_url(url: &str) {
+    if let Some(log) = std::env::var_os("GTA6SAVE_OPEN_LOG") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
+            let _ = writeln!(f, "{}", url);
+        }
+        return;
+    }
+    if !shell_open(url) {
+        let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+    }
+}
+
+#[cfg(windows)]
+fn shell_open(url: &str) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(hwnd: *mut core::ffi::c_void, op: *const u16, file: *const u16, params: *const u16, dir: *const u16, show: i32) -> isize;
+    }
+    let wide = |s: &str| std::ffi::OsStr::new(s).encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+    let (op, file) = (wide("open"), wide(url));
+    // SW_SHOWNORMAL = 1; a result above 32 means success
+    unsafe { ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), 1) > 32 }
+}
+
+#[cfg(not(windows))]
+fn shell_open(_url: &str) -> bool {
+    false
+}
+
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("semibold".into()))
 }
@@ -103,6 +136,7 @@ pub struct TestScript {
     pub shots_dir: Option<String>,
     pub prefix: String,
     pub report: Option<String>,
+    pub stay_open: bool,
     pub asked: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -123,6 +157,7 @@ impl TestScript {
             shots_dir: s("shots_dir"),
             prefix: s("prefix").unwrap_or_default(),
             report: s("report"),
+            stay_open: v.get("stay_open").and_then(|x| x.as_bool()).unwrap_or(false),
             ..Default::default()
         })
     }
@@ -193,6 +228,8 @@ pub struct Look {
     pub banner: Option<(&'static str, &'static str)>,
     pub go_text: &'static str,
     pub steps: Vec<(&'static str, &'static str)>,
+    /// 64x64 RGBA pixels for the window's title bar icon
+    pub icon: &'static [u8],
 }
 
 /// A finished conversion: (zip, saves converted, skipped slots).
@@ -383,6 +420,9 @@ impl<C: Converter> Shell<C> {
         if self.frames < 8 {
             return;
         }
+        if self.dialogs.test.as_ref().map(|t| t.stay_open).unwrap_or(false) {
+            return; // test: just show the window (for real mouse clicks)
+        }
         match self.shot {
             Shot::Idle => {
                 if !self.first_run_done {
@@ -474,19 +514,23 @@ impl<C: Converter> Shell<C> {
             .frame(egui::Frame::new().fill(Color32::from_rgb(0x0B, 0x0E, 0x13)).inner_margin(Margin::symmetric(16, 8)))
             .show(ui, |ui| {
                 ui.vertical_centered(|ui| {
+                    let id = ui.make_persistent_id("made-by-link");
+                    let hovered = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+                    let mut text = RichText::new("Made by Noamb15  ·  @BusiNoam on X").size(12.5).color(if hovered { LINK } else { Color32::from_rgb(0x8A, 0x9A, 0xC8) });
+                    if hovered {
+                        text = text.underline();
+                    }
                     let r = ui
-                        .add(
-                            egui::Label::new(
-                                RichText::new("Made by Noamb15  ·  @BusiNoam on X")
-                                    .size(12.5)
-                                    .color(Color32::from_rgb(0x6F, 0x7A, 0x8C)),
-                            )
-                            .sense(egui::Sense::click()),
-                        )
+                        .add(egui::Button::new(text).frame(false))
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                         .on_hover_text("Open @BusiNoam on X");
+                    let now = r.hovered();
+                    if now != hovered {
+                        ui.ctx().data_mut(|d| d.insert_temp(id, now));
+                        ui.ctx().request_repaint();
+                    }
                     if r.clicked() {
-                        let _ = std::process::Command::new("explorer").arg(X_URL).spawn();
+                        open_url(X_URL);
                     }
                 });
             });
@@ -699,10 +743,11 @@ impl<C: Converter> eframe::App for Shell<C> {
 
 /// Opens the window (or, with arguments, runs headless; see each app's main).
 pub fn run<C: Converter + 'static>(conv: C) -> eframe::Result {
-    let title = conv.look().window_title;
+    let look = conv.look();
+    let title = look.window_title;
     eframe::run_native(
         title,
-        options(title),
+        options(title, look.icon),
         Box::new(move |cc| {
             setup(&cc.egui_ctx);
             Ok(Box::new(Shell::new(conv)))
@@ -757,14 +802,16 @@ pub fn setup(ctx: &egui::Context) {
 }
 
 /// Native window options shared by both apps.
-pub fn options(title: &str) -> eframe::NativeOptions {
-    let tall = std::env::var_os("GTA6SAVE_TEST").is_some();
+pub fn options(title: &str, icon: &[u8]) -> eframe::NativeOptions {
+    // tests that take the README screenshots use a tall window so everything fits in one picture
+    let tall = TestScript::from_env().map(|t| t.shots_dir.is_some()).unwrap_or(false);
     eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title)
             .with_inner_size(if tall { [860.0, 1300.0] } else { [840.0, 760.0] })
             .with_min_inner_size([720.0, 520.0])
-            .with_drag_and_drop(true),
+            .with_drag_and_drop(true)
+            .with_icon(egui::IconData { rgba: icon.to_vec(), width: 64, height: 64 }),
         ..Default::default()
     }
 }

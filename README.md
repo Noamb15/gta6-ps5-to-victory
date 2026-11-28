@@ -1,5 +1,7 @@
 # GTA VI: PS5 save ⇄ Victory
 
+![The three apps](docs/images/icons.png)
+
 Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series build), **and take it back to your PS5** afterwards.
 
 | Direction | App |
@@ -56,7 +58,9 @@ Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and 
 
 ### Command line (optional)
 
-`gta6save.exe` (on the [Releases](https://github.com/Noamb15/gta6-ps5-to-victory/releases) page) does both directions without a window:
+`gta6save.exe` (on the [Releases](https://github.com/Noamb15/gta6-ps5-to-victory/releases) page) does both directions in a console window.
+**Double-click it** and it asks you step by step (drag your files into the window), then waits for Enter so you can read the result.
+Or give it everything at once:
 
 ```
 gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip]
