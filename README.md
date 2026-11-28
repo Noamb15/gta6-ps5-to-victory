@@ -2,7 +2,8 @@
 
 Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series build).
 
-You give it your decrypted PS5 save. It gives you a `.zip` that Victory's **Import** button accepts.
+You give it your decrypted PS5 save. It gives you a `.zip` that Victory's **IMPORT SAVE** (in-game **F1** menu) accepts.
+Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and other VIctory builds with save import/export.
 
 > Tested and working: real PS5 story saves were converted and loaded in Victory with game build 1.0.2.1.
 > Also tested with: only the autosave, a single save, 13 saves, only PS5 backup copies, damaged saves, the Garlic zip as-is,
@@ -21,7 +22,7 @@ You give it your decrypted PS5 save. It gives you a `.zip` that Victory's **Impo
 
 **[⬇ Download PS5-save-to-Victory.exe](https://github.com/noamb14/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe)** (from the [Releases](https://github.com/noamb14/gta6-ps5-to-victory/releases) page)
 
-**Before you start:** in Victory, press **Export**. That makes a `.zip` in the **`Saves`** folder next to your game.
+**Before you start:** in the game, press **F1** and choose **EXPORT SAVE**. That makes a `.zip` in the **`Saves`** folder next to your game.
 
 **1. Open the app.** It asks you for 2 files, one after the other:
    - **Your decrypted PS5 save zip** (from Garlic Save Manager)
@@ -40,8 +41,9 @@ You give it your decrypted PS5 save. It gives you a `.zip` that Victory's **Impo
 
 ![Conversion done](docs/images/3-done.png)
 
-**4. Close the game, then press Import in Victory** and choose `PS5 save for Victory import.zip`.
-   Start the game and pick your save from **Load Game**. 🎉
+**4. In the game, press F1 ➜ IMPORT SAVE** and pick `PS5 save for Victory import.zip`.
+   **Restart the game:** Victory puts the import in place at the next start (it first zips your old save as "backup before import").
+   Then pick your save from **Load Game**. 🎉
 
 > **Tip:** you can also drag your PS5 zip onto `PS5-save-to-Victory.exe`. Then it only asks for the Victory export.
 
@@ -53,14 +55,15 @@ You give it your decrypted PS5 save. It gives you a `.zip` that Victory's **Impo
 You need **Python 3.8 or newer** from <https://www.python.org/downloads/>. During install, tick **"Add python.exe to PATH"**.
 
 1. **Download this repo:** click the green **Code** button ➜ **Download ZIP**, then unzip it anywhere.
-2. **In Victory, press Export.** Put that `.zip` into the folder **`2-put-victory-export-here`**.
+2. **In the game, press F1 ➜ EXPORT SAVE.** Put that `.zip` into the folder **`2-put-victory-export-here`**.
 3. **Put your decrypted PS5 save** into **`1-put-ps5-save-here`**.
    The zip from **Garlic Save Manager** (like `PPSA38500_saves_dec.zip`) works **as-is**, no need to unzip it.
    An unzipped folder works too.
 4. **Double-click `convert.bat`.** When it says **Done!**, your file is in **`3-your-import-file`**.
-5. **Close the game.** Copy `Victory-import-PS5.zip` into the **`Saves`** folder next to your game (the same place Victory puts its export zips). Then press **Import** in Victory.
+5. Copy `Victory-import-PS5.zip` into the **`Saves`** folder next to your game (where Victory puts its export zips).
+   In the game press **F1 ➜ IMPORT SAVE**, pick it, and **restart the game**.
 
-Start the game and pick your save from **Load Game**. 🎉
+Then pick your save from **Load Game**. 🎉
 
 ### Command line (optional)
 
@@ -73,7 +76,7 @@ python ps5_to_victory.py <ps5 save zip/folder/file> <victory export.zip> [output
 | From | What |
 |---|---|
 | Your **PS5 save** | **All** your story saves, with the same slot numbers, including the **autosave** |
-| Your **Victory export** | Your Victory profile (`Player`) and game settings |
+| Your **Victory export** | Your Victory profile (`Player`) and `storage` folder (Victory keeps your own game settings) |
 
 Your Victory story saves (including the Xbox autosave) are **left out**, so the game can't load them by mistake.
 Victory makes its own "backup before import" zip when you import, so your old saves are not lost.
@@ -99,7 +102,7 @@ If a save is damaged and has no backup, that one save is skipped (it tells you w
 | `already an Xbox/Victory save` | That's a Victory save, not a PS5 one. Choose your PS5 save. |
 | `uses save format version N` / `unusual save flags` | Your save comes from a game update this tool doesn't know yet. Please open an issue. |
 | `may come from a game region or update this tool does not support yet` | Every save failed its checks. Please open an issue with the messages. |
-| `does not look like a Victory save export` | Use the zip from Victory's **Export** button, not some other zip. |
+| `does not look like a Victory save export` | Use the zip from Victory's **F1 ➜ EXPORT SAVE**, not some other zip. |
 | `The Victory export uses a save layout this tool does not know` | Victory or the game changed its save format. The tool stops so nothing breaks. Please open an issue. |
 | `Python is not installed` | Install Python (see above) and tick "Add python.exe to PATH". |
 | The game says **"Couldn't load"** | Your PS5 game is probably on a newer update than your Victory game dump. Update the dump to the same version. |
@@ -133,13 +136,16 @@ This was only possible thanks to:
   This tool uses their `gta6_save_tool.py` for the crypto. It is **not copied into this repo**: it is downloaded on first run from [one fixed commit](https://github.com/alfizari/GTA-6-Save-decrypt/blob/ea3b8f4b83cd50c49c253016258994c5e912d7a9/gta6_save_tool.py) and checked against a SHA-256 hash, so a changed file is never run.
 - **[earthonion](https://github.com/earthonion)**: checksum fixes, credited in GTA-6-Save-decrypt.
 - **[LilBigJP](https://github.com/LilBigJP)**: [ztrx-ps5-save-import](https://github.com/LilBigJP/ztrx-ps5-save-import), the first PS5-to-Xbox importer. It documented the Xbox slot layout (`1` save header and `manifest`).
-- **The Victory / ztrx developers**: for making the Xbox Series build of GTA VI run on PC, with save import and export.
+- **[trustno1-coder](https://github.com/trustno1-coder)**: [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA), the VIctory build this was made and tested with,
+  including the **F1 ➜ EXPORT SAVE / IMPORT SAVE** save sharing that this tool's zips are made for.
+- **[Marvisak](https://github.com/Marvisak)**: [VIctory](https://github.com/Marvisak/VIctory), the Xbox Series compatibility layer itself, and
+  **[readmet3xt-lab](https://github.com/readmet3xt-lab)**: [foxhound](https://github.com/readmet3xt-lab/foxhound), plus everyone else credited in their READMEs.
 - **Garlic Save Manager**: for decrypting PS5 saves.
 - Built by [noamb14](https://github.com/noamb14) with help from Claude (Anthropic).
 
 ## Disclaimer
 
-Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft, or the Victory/ztrx developers.
+Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft, or the VIctory / VIctory-NVIDIA developers.
 This repo contains **no game files, no saves, and no keys**. Only use it with saves you own. Keep backups.
 
 ## License

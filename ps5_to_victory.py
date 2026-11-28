@@ -258,7 +258,7 @@ def read_ps5_saves(tool, path):
 
 def read_victory_export(path):
     if not zipfile.is_zipfile(path):
-        raise UserError("This is not a zip file: %s\nUse the zip made by Victory's Export button." % path)
+        raise UserError("This is not a zip file: %s\nUse the zip made by Victory's F1 menu > EXPORT SAVE." % path)
     with zipfile.ZipFile(path) as z:
         entries = [(i, b"" if i.is_dir() else z.read(i)) for i in z.infolist()]
     root = None
@@ -360,7 +360,7 @@ def main(argv):
         out_path = argv[3] if len(argv) == 4 else free_name(os.path.join(os.getcwd(), "Victory-import-PS5.zip"))
     elif len(argv) == 1:
         ps5_path = pick_single(PS5_DIR, "your decrypted PS5 save (zip or folder)")
-        export_path = pick_single(EXPORT_DIR, "a save export zip from Victory's Export button", zip_only=True)
+        export_path = pick_single(EXPORT_DIR, "a save export zip from Victory (F1 menu > EXPORT SAVE)", zip_only=True)
         os.makedirs(OUT_DIR, exist_ok=True)
         out_path = free_name(os.path.join(OUT_DIR, "Victory-import-PS5.zip"))
     else:
@@ -368,8 +368,8 @@ def main(argv):
         return 2
 
     run(ps5_path, export_path, out_path)
-    print("Next: close the game, copy this zip into the Saves folder next to your game\n"
-          "(the same place Victory puts its export zips), then use Victory's Import button.")
+    print("Next: copy this zip into the Saves folder next to your game (where Victory puts its\n"
+          "export zips). In the game press F1 > IMPORT SAVE, pick it, and restart the game.")
     return 0
 
 

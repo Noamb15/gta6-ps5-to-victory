@@ -2,7 +2,7 @@
 
 When it opens it asks for:
   1. your decrypted PS5 save zip (from Garlic Save Manager)
-  2. a save export zip from Victory's Export button
+  2. a save export zip from Victory (in-game F1 menu > EXPORT SAVE)
 then converts and saves the import zip next to the Victory export (your game's Saves folder).
 """
 import json
@@ -89,8 +89,8 @@ class App:
         sb.pack(side="right", fill="y")
 
         self.log("Step 1: choose the zip you got from Garlic Save Manager (no need to unzip it).")
-        self.log("Step 2: choose a zip made by Victory's Export button (for your profile and settings).")
-        self.log("The result is saved next to the Victory export, ready for Victory's Import button.\n")
+        self.log("Step 2: choose a zip made by Victory's F1 menu > EXPORT SAVE (for your profile and settings).")
+        self.log("The result is saved next to the Victory export, ready for F1 > IMPORT SAVE.\n")
         root.after(100, self.pump)
         root.after(300, lambda: self.first_run())   # looked up late, so main() can replace it
 
@@ -130,7 +130,7 @@ class App:
 
     def pick_export(self):
         p = filedialog.askopenfilename(
-            parent=self.root, title="2/2  Choose a save export zip made by Victory's Export button",
+            parent=self.root, title="2/2  Choose a save export zip made by Victory (F1 menu > EXPORT SAVE)",
             initialdir=self.settings.get("export_dir") or ("C:\\Games" if os.path.isdir("C:\\Games") else None),
             filetypes=[("Zip files", "*.zip"), ("All files", "*.*")])
         if p:
@@ -147,7 +147,7 @@ class App:
             messagebox.showinfo(APP_NAME, "First choose your decrypted PS5 save zip (step 1).", parent=self.root)
             return
         if not self.export.get():
-            messagebox.showinfo(APP_NAME, "Now choose a zip made by Victory's Export button (step 2).", parent=self.root)
+            messagebox.showinfo(APP_NAME, "Now choose a zip made by Victory's F1 menu > EXPORT SAVE (step 2).", parent=self.root)
             return
         out_dir = os.path.dirname(self.export.get())
         self.out_path = core.free_name(os.path.join(out_dir, "PS5 save for Victory import.zip"))
@@ -181,8 +181,10 @@ class App:
         self.open_btn.state(["!disabled"])
         self.status.set("Done! %d save(s) converted." % n)
         msg = ("Done! %d save(s) converted.\n\nYour import file:\n%s\n\n"
-               "Next:\n1. Close the game.\n2. Make sure this zip is in the Saves folder next to your game\n"
-               "   (where Victory puts its export zips).\n3. Press Import in Victory." % (n, self.out_path))
+               "Next:\n1. Make sure this zip is in the Saves folder next to your game\n"
+               "   (where Victory puts its export zips).\n"
+               "2. In the game press F1 > IMPORT SAVE and pick this zip.\n"
+               "3. Restart the game: Victory puts the import in place at the next start." % (n, self.out_path))
         if skipped:
             msg += "\n\nSkipped (damaged, no good copy): " + ", ".join(skipped)
         messagebox.showinfo(APP_NAME, msg, parent=self.root)
