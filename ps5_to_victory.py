@@ -33,14 +33,18 @@ import time
 import urllib.request
 import zipfile
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+FROZEN = getattr(sys, "frozen", False)          # True when running as the .exe
+HERE = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 
 # The GTA VI save crypto (AES key, integrity trailer) comes from alfizari's GTA-6-Save-decrypt.
 # It is downloaded from one fixed commit and checked against this exact SHA-256 before use.
 TOOL_URL = ("https://raw.githubusercontent.com/alfizari/GTA-6-Save-decrypt/"
             "ea3b8f4b83cd50c49c253016258994c5e912d7a9/gta6_save_tool.py")
 TOOL_SHA256 = "c3d68ab1112b276d2bb91ceab80ad757e29e5216860b111b9e23ed3574605be4"
-TOOL_PATH = os.path.join(HERE, "third_party", "gta6_save_tool.py")
+if FROZEN:   # the .exe keeps the downloaded helper in %LOCALAPPDATA% (its own folder may be read-only)
+    TOOL_PATH = os.path.join(os.environ.get("LOCALAPPDATA") or HERE, "gta6-ps5-to-victory", "gta6_save_tool.py")
+else:
+    TOOL_PATH = os.path.join(HERE, "third_party", "gta6_save_tool.py")
 
 PS5_DIR = os.path.join(HERE, "1-put-ps5-save-here")
 EXPORT_DIR = os.path.join(HERE, "2-put-victory-export-here")
@@ -57,15 +61,15 @@ class UserError(Exception):
 # ----------------------------------------------------------------------------------------------
 # Third-party crypto helper
 # ----------------------------------------------------------------------------------------------
-def load_tool():
+def load_tool(log=print):
     data = None
     if os.path.isfile(TOOL_PATH):
         data = open(TOOL_PATH, "rb").read()
         if hashlib.sha256(data).hexdigest() != TOOL_SHA256:
-            print("third_party/gta6_save_tool.py is not the expected version, downloading it again...")
+            log("gta6_save_tool.py is not the expected version, downloading it again...")
             data = None
     if data is None:
-        print("Downloading gta6_save_tool.py (alfizari/GTA-6-Save-decrypt) ...")
+        log("Downloading gta6_save_tool.py (alfizari/GTA-6-Save-decrypt) ...")
         try:
             with urllib.request.urlopen(TOOL_URL, timeout=60) as r:
                 data = r.read()
@@ -337,44 +341,51 @@ def main(argv):
         print(__doc__)
         return 2
 
-    tool = load_tool()
+    run(ps5_path, export_path, out_path)
+    print("Next: close the game, copy this zip into the Saves folder next to your game\n"
+          "(the same place Victory puts its export zips), then use Victory's Import button.")
+    return 0
 
-    print("Reading Victory export: %s" % export_path)
+
+def run(ps5_path, export_path, out_path, log=print):
+    """The whole conversion. Used by the command line, convert.bat and the .exe.
+    Returns (number of converted saves, list of skipped slot names)."""
+    tool = load_tool(log)
+
+    log("Reading Victory export: %s" % export_path)
     root, entries = read_victory_export(export_path)
     n = check_export_format(root, entries)
-    print("  OK (%d slots checked)\n" % n)
+    log("  OK (%d slots checked)\n" % n)
 
-    print("Reading PS5 save: %s" % ps5_path)
+    log("Reading PS5 save: %s" % ps5_path)
     ps5 = read_ps5_saves(tool, ps5_path)
-    print("  found %d story save(s)\n" % len(ps5))
+    log("  found %d story save(s)\n" % len(ps5))
 
     slots, skipped = [], []
-    print("Converting:")
+    log("Converting:")
     for name, candidates in ps5.items():
         for label, raw in candidates:
             try:
                 f0, hdr = convert_slot(tool, raw)
             except Exception as e:
-                print("  %s  copy '%s' is damaged (%s), trying the next copy..." % (name, label, e))
+                log("  %s  copy '%s' is damaged (%s), trying the next copy..." % (name, label, e))
                 continue
             when = time.strftime("%Y-%m-%d %H:%M", time.localtime(hdr["timestamp"]))
             title = hdr["title"].encode("ascii", "replace").decode("ascii")
-            print("  %s  %s  %-32s  OK  (from %s)" % (name, when, title, label))
+            log("  %s  %s  %-32s  OK  (from %s)" % (name, when, title, label))
             slots.append((name, f0))
             break
         else:
-            print("  %s  SKIPPED: no undamaged copy of this save was found" % name)
+            log("  %s  SKIPPED: no undamaged copy of this save was found" % name)
             skipped.append(name)
     if not slots:
         raise UserError("None of the PS5 saves could be converted, so no zip was made.")
 
     write_import_zip(out_path, root, entries, slots)
-    print("\n%d save(s) converted%s." % (len(slots), ", %d skipped: %s" % (len(skipped), ", ".join(skipped))
-                                            if skipped else ""))
-    print("\nDone! Your import file is:\n  %s\n" % out_path)
-    print("Next: close the game, copy this zip into the Saves folder next to your game\n"
-          "(the same place Victory puts its export zips), then use Victory's Import button.")
-    return 0
+    log("\n%d save(s) converted%s." % (len(slots), ", %d skipped: %s" % (len(skipped), ", ".join(skipped))
+                                          if skipped else ""))
+    log("\nDone! Your import file is:\n  %s\n" % out_path)
+    return len(slots), skipped
 
 
 if __name__ == "__main__":

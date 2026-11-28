@@ -13,12 +13,43 @@ You give it your decrypted PS5 save. It gives you a `.zip` that Victory's **Impo
 
 1. **Victory** with GTA VI working. You must have saved in-game at least once.
 2. **Your PS5 save, decrypted** with a PS5 save tool such as **Garlic Save Manager**.
-   Inside you should see folders like `sdimg_SAVEDATASARC0000`.
-3. **Python 3.8 or newer**: <https://www.python.org/downloads/>
-   During install, tick **"Add python.exe to PATH"**.
-4. Internet access the first time you run it (see [Credits](#credits)).
+   The zip it gives you (like `PPSA38500_saves_dec.zip`) is exactly what you need. No need to unzip it.
+3. Internet access the first time you run it (see [Credits](#credits)).
 
-## How to use it (5 steps)
+## Easiest way: the app (no Python needed)
+
+**[⬇ Download PS5-save-to-Victory.exe](https://github.com/noamb14/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe)** (from the [Releases](https://github.com/noamb14/gta6-ps5-to-victory/releases) page)
+
+**Before you start:** in Victory, press **Export**. That makes a `.zip` in the **`Saves`** folder next to your game.
+
+**1. Open the app.** It asks you for 2 files, one after the other:
+   - **Your decrypted PS5 save zip** (from Garlic Save Manager)
+   - **The Victory export zip** you just made
+
+![The app when it opens](docs/images/1-app-opened.png)
+
+**2. Both files are filled in** and it starts converting on its own.
+   If you closed one of the file windows, press **Choose...**, then **3. Convert**.
+
+![Both files chosen](docs/images/2-files-chosen.png)
+
+**3. Done!** It lists every save it converted, including your autosave.
+   Your import file, **`PS5 save for Victory import.zip`**, is saved **next to the Victory export**, so it's already in your `Saves` folder.
+   **Open folder** shows it to you.
+
+![Conversion done](docs/images/3-done.png)
+
+**4. Close the game, then press Import in Victory** and choose `PS5 save for Victory import.zip`.
+   Start the game and pick your save from **Load Game**. 🎉
+
+> **Tip:** you can also drag your PS5 zip onto `PS5-save-to-Victory.exe`. Then it only asks for the Victory export.
+
+> **"Windows protected your PC"?** The app isn't code-signed (that costs money), so Windows warns about every new `.exe`.
+> Click **More info** ➜ **Run anyway**. All the code is in this repo, and you can build the `.exe` yourself with `build_exe.bat`.
+
+## Other way: the script (needs Python)
+
+You need **Python 3.8 or newer** from <https://www.python.org/downloads/>. During install, tick **"Add python.exe to PATH"**.
 
 1. **Download this repo:** click the green **Code** button ➜ **Download ZIP**, then unzip it anywhere.
 2. **In Victory, press Export.** Put that `.zip` into the folder **`2-put-victory-export-here`**.
@@ -82,7 +113,12 @@ Safety checks on every run:
 - Every converted save is decrypted again, and must give back **exactly** the same game data as your PS5 save, with all integrity checks passing.
 - Your input files are never changed. A new zip is always written, never overwriting an old one.
 
-All the code is in [`ps5_to_victory.py`](ps5_to_victory.py), under 400 lines with comments.
+All the conversion code is in [`ps5_to_victory.py`](ps5_to_victory.py) (under 400 lines with comments).
+The app's window is [`app.py`](app.py). It runs the exact same conversion code.
+
+### Build the .exe yourself
+
+Install Python 3.8+, then double-click **`build_exe.bat`**. It installs [PyInstaller](https://pyinstaller.org) in a separate `.buildenv` folder and creates `dist\PS5-save-to-Victory.exe`.
 
 ## Credits
 
