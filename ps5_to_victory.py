@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""
+GTA VI: PS5 save  ->  Victory (Xbox) import zip
+
+Give it:
+  1. your PS5 GTA VI save, already decrypted by a PS5 save tool (zip, folder or single SARC file)
+  2. one save export zip made by Victory's "Export" button (used for your Victory profile + settings)
+
+It gives you:
+  a zip you can import with Victory's "Import" button.
+
+Easiest way: put the files in the numbered folders and double-click convert.bat.
+Command line:
+  python ps5_to_victory.py                                  (uses the numbered folders)
+  python ps5_to_victory.py <ps5 save> <victory export.zip> [output.zip]
+
+How it works (short):
+  PS5 and Xbox story saves (SARC files) use the same game encryption key, so the encrypted save
+  data is copied over unchanged. Only the Xbox-specific parts are rebuilt:
+    - ASAV header version 1 (PS5) -> 2 (Xbox), plus the header checksum
+    - the 32-byte integrity trailer at the end of the file
+    - the per-slot "1" (save header) and "manifest" files Victory/Xbox expects
+  Every converted save is decrypted again and checked against the original PS5 data before the
+  zip is written.
+"""
+import hashlib
+import importlib.util
+import io
+import os
+import struct
+import sys
+import time
+import urllib.request
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# The GTA VI save crypto (AES key, integrity trailer) comes from alfizari's GTA-6-Save-decrypt.
+# It is downloaded from one fixed commit and checked against this exact SHA-256 before use.
+TOOL_URL = ("https://raw.githubusercontent.com/alfizari/GTA-6-Save-decrypt/"
+            "ea3b8f4b83cd50c49c253016258994c5e912d7a9/gta6_save_tool.py")
+TOOL_SHA256 = "c3d68ab1112b276d2bb91ceab80ad757e29e5216860b111b9e23ed3574605be4"
+TOOL_PATH = os.path.join(HERE, "third_party", "gta6_save_tool.py")
+
+PS5_DIR = os.path.join(HERE, "1-put-ps5-save-here")
+EXPORT_DIR = os.path.join(HERE, "2-put-victory-export-here")
+OUT_DIR = os.path.join(HERE, "3-your-import-file")
+
+HDR = 0x170
+M32 = 0xFFFFFFFF
+
+
+class UserError(Exception):
+    """A problem the user can fix; printed without a traceback."""
+
+
+# ----------------------------------------------------------------------------------------------
+# Third-party crypto helper
+# ----------------------------------------------------------------------------------------------
+def load_tool():
+    data = None
+    if os.path.isfile(TOOL_PATH):
+        data = open(TOOL_PATH, "rb").read()
+        if hashlib.sha256(data).hexdigest() != TOOL_SHA256:
+            print("third_party/gta6_save_tool.py is not the expected version, downloading it again...")
+            data = None
+    if data is None:
+        print("Downloading gta6_save_tool.py (alfizari/GTA-6-Save-decrypt) ...")
+        try:
+            with urllib.request.urlopen(TOOL_URL, timeout=60) as r:
+                data = r.read()
+        except Exception as e:
+            raise UserError("Could not download gta6_save_tool.py (%s).\n"
+                            "Check your internet connection, or download it yourself from:\n  %s\n"
+                            "and put it in the 'third_party' folder." % (e, TOOL_URL))
+        if hashlib.sha256(data).hexdigest() != TOOL_SHA256:
+            raise UserError("The downloaded gta6_save_tool.py does not match the reviewed version. Stopping.")
+        os.makedirs(os.path.dirname(TOOL_PATH), exist_ok=True)
+        with open(TOOL_PATH, "wb") as f:
+            f.write(data)
+    spec = importlib.util.spec_from_file_location("gta6_save_tool", TOOL_PATH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ----------------------------------------------------------------------------------------------
+# Xbox slot wrapper ("1" save header, "manifest", folder name)
+# ----------------------------------------------------------------------------------------------
+def joaat(data, h=0):
+    """Jenkins one-at-a-time hash over signed bytes."""
+    for c in data:
+        if c > 127:
+            c -= 256
+        h = (h + c) & M32
+        h = (h + (h << 10)) & M32
+        h ^= h >> 6
+    h = (h + (h << 3)) & M32
+    h ^= h >> 11
+    h = (h + (h << 15)) & M32
+    return h
+
+
+def fnv1a64(text):
+    h = 0xCBF29CE484222325
+    for c in text.encode("ascii"):
+        h = ((h ^ c) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def slot_folder(name):
+    return "%s~%016x" % (name, fnv1a64(name))
+
+
+def build_manifest(name):
+    out = b""
+    for s in (name, name, "Save Game Data", "Save Game Header"):
+        b = s.encode("ascii")
+        out += struct.pack("<I", len(b)) + b
+    return out
+
+
+def build_header_file(f0):
+    """The 296-byte "Save Game Header" (file '1') for a slot whose data file ('0') is f0."""
+    f1 = bytearray(0x128)
+    struct.pack_into("<I", f1, 0x00, 6)
+    struct.pack_into("<I", f1, 0x04, len(f0))
+    struct.pack_into("<I", f1, 0x08, joaat(f0))
+    f1[0x10:0x18] = f0[0x20:0x28]      # timestamp
+    f1[0x18:0x1C] = f0[0x154:0x158]    # slot info
+    f1[0x1C:0x20] = f0[0x18:0x1C]      # compressed size
+    f1[0x20:0x24] = f0[0x1C:0x20]      # decompressed size
+    f1[0x24:0x124] = f0[0x28:0x128]    # title (UTF-16)
+    h = 0
+    for a, b in ((0x10, 0x18), (0x24, 0x124), (0x18, 0x1C), (0x1C, 0x20), (0x20, 0x24), (0x08, 0x0C)):
+        h = joaat(f1[a:b], h)
+    struct.pack_into("<I", f1, 0x0C, h)
+    return bytes(f1)
+
+
+# ----------------------------------------------------------------------------------------------
+# The conversion itself
+# ----------------------------------------------------------------------------------------------
+def convert_slot(tool, raw):
+    """PS5 ASAV v1 story save -> Xbox ASAV v2 story save. Raises if any check fails."""
+    hdr = tool.parse_header(raw)
+    if hdr["version"] != 1 or hdr["flags"] != 0x180 or not hdr["checksum_ok"]:
+        raise UserError("%s: not a PS5 story save this tool understands" % hdr.get("slot"))
+    end = hdr["stored"]
+    jsav_ps5, _, rep = tool.decrypt_save(raw, log=lambda m: None)
+    if not rep["ok"]:
+        raise UserError("%s: the PS5 save failed its own integrity checks (damaged?)" % hdr["slot"])
+
+    h = bytearray(raw[:HDR])
+    struct.pack_into("<I", h, 0x04, 2)                            # ASAV v2 = Xbox
+    struct.pack_into("<I", h, 0x160, tool.header_checksum(bytes(h)))
+    body = bytes(h) + raw[HDR:end - 32]                           # encrypted data, unchanged
+    f0 = body + tool.save_tag(body)                               # new integrity trailer
+
+    jsav_xbox, _, rep2 = tool.decrypt_save(f0, log=lambda m: None)
+    if not (rep2["ok"] and rep2["tag_ok"] and rep2["header"]["version"] == 2 and jsav_xbox == jsav_ps5):
+        raise RuntimeError("%s: converted save failed verification" % hdr["slot"])
+    return f0, hdr
+
+
+# ----------------------------------------------------------------------------------------------
+# Input readers
+# ----------------------------------------------------------------------------------------------
+def iter_files(path):
+    """Yield (name, bytes) for every file in a folder, zip, or single file."""
+    if os.path.isdir(path):
+        for root, _, files in os.walk(path):
+            for fn in files:
+                p = os.path.join(root, fn)
+                if fn.lower().endswith(".zip"):
+                    for item in iter_files(p):
+                        yield item
+                else:
+                    with open(p, "rb") as f:
+                        yield p, f.read()
+    elif zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            for info in z.infolist():
+                if not info.is_dir():
+                    yield path + "!" + info.filename, z.read(info)
+    elif os.path.isfile(path):
+        with open(path, "rb") as f:
+            yield path, f.read()
+    else:
+        raise UserError("Not found: %s" % path)
+
+
+def read_ps5_saves(tool, path):
+    found = {}       # slot name -> (is_backup, timestamp, raw)
+    for name, data in iter_files(path):
+        if data[:4] != b"ASAV" or len(data) < HDR:
+            continue
+        try:
+            hdr = tool.parse_header(data)
+        except Exception:
+            continue
+        if not (hdr["slot"].startswith("SARC") and hdr["version"] == 1 and hdr["flags"] == 0x180):
+            continue
+        is_backup = "sce_bu" in name.replace("\\", "/")   # PS5 keeps backup copies in sdimg_sce_bu_*
+        key = (not is_backup, hdr["timestamp"])
+        old = found.get(hdr["slot"])
+        if old is None or key > (not old[0], old[1]):
+            found[hdr["slot"]] = (is_backup, hdr["timestamp"], data)
+    if not found:
+        raise UserError(
+            "No PS5 GTA VI story saves (SARC files) were found in:\n  %s\n\n"
+            "Make sure it is the save AFTER decrypting it with a PS5 save tool\n"
+            "(for example Garlic Save Manager). You should see folders like\n"
+            "'sdimg_SAVEDATASARC0000' with a file called 'SARC0000' inside." % path)
+    return {k: v[2] for k, v in sorted(found.items())}
+
+
+def read_victory_export(path):
+    if not zipfile.is_zipfile(path):
+        raise UserError("This is not a zip file: %s\nUse the zip made by Victory's Export button." % path)
+    with zipfile.ZipFile(path) as z:
+        entries = [(i, b"" if i.is_dir() else z.read(i)) for i in z.infolist()]
+    root = None
+    for info, _ in entries:
+        parts = info.filename.split("/")
+        if len(parts) >= 4 and parts[0] == "saves" and "~" in parts[3]:
+            root = "/".join(parts[:3]) + "/"
+            break
+    if root is None:
+        raise UserError("This zip does not look like a Victory save export (no saves/... folder):\n  %s" % path)
+    return root, entries
+
+
+def check_export_format(root, entries):
+    """Rebuild the '1' and 'manifest' files of every slot in the export and compare. This makes sure
+    Victory still uses the save layout this tool writes."""
+    files = {i.filename: d for i, d in entries if not i.is_dir()}
+    checked = 0
+    for fn, data in files.items():
+        if fn.startswith(root) and fn.endswith("/0"):
+            folder = fn[len(root):].split("/")[0]
+            name = folder.split("~")[0]
+            base = fn[:-1]
+            if folder != slot_folder(name):
+                raise UserError("Unexpected slot folder name in the Victory export: %s" % folder)
+            if files.get(base + "1") != build_header_file(data) or files.get(base + "manifest") != build_manifest(name):
+                raise UserError("The Victory export uses a save layout this tool does not know (%s).\n"
+                                "Stopping so nothing gets broken." % folder)
+            checked += 1
+    if checked == 0:
+        raise UserError("The Victory export has no saves in it. Start the game once, save, and export again.")
+    return checked
+
+
+# ----------------------------------------------------------------------------------------------
+# Output
+# ----------------------------------------------------------------------------------------------
+def write_import_zip(out_path, root, export_entries, slots):
+    written = set()
+    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
+        def add_dirs(path):
+            parts = path.rstrip("/").split("/")
+            for n in range(1, len(parts) + (1 if path.endswith("/") else 0)):
+                d = "/".join(parts[:n]) + "/"
+                if d not in written:
+                    z.writestr(zipfile.ZipInfo(d, time.localtime()[:6]), b"")
+                    written.add(d)
+
+        for info, data in export_entries:
+            rel = info.filename
+            if rel.startswith(root) and rel[len(root):].startswith("SARC"):
+                continue                     # drop the Victory story saves, the PS5 ones replace them
+            if info.is_dir():
+                add_dirs(rel)
+                continue
+            if "/" in rel:
+                add_dirs(rel.rsplit("/", 1)[0] + "/")
+            z.writestr(info, data, zipfile.ZIP_DEFLATED)
+            written.add(rel)
+        for name, f0 in slots:
+            base = root + slot_folder(name) + "/v1/"
+            add_dirs(base)
+            for fn, data in (("0", f0), ("1", build_header_file(f0)), ("manifest", build_manifest(name))):
+                z.writestr(zipfile.ZipInfo(base + fn, time.localtime()[:6]), data, zipfile.ZIP_DEFLATED)
+
+
+def pick_single(folder, what, zip_only=False):
+    items = [os.path.join(folder, f) for f in os.listdir(folder)
+             if f.lower() != "readme.txt" and not f.startswith(".")] if os.path.isdir(folder) else []
+    if zip_only:
+        items = [p for p in items if p.lower().endswith(".zip")]
+    if not items:
+        raise UserError("Nothing found in '%s'.\nPut %s there first." % (os.path.basename(folder), what))
+    if len(items) > 1 and zip_only:
+        items.sort(key=os.path.getmtime, reverse=True)
+        print("More than one zip in %s, using the newest: %s" % (os.path.basename(folder), os.path.basename(items[0])))
+        return items[0]
+    return folder if len(items) > 1 else items[0]
+
+
+def free_name(path):
+    if not os.path.exists(path):
+        return path
+    stem, ext = os.path.splitext(path)
+    n = 2
+    while os.path.exists("%s (%d)%s" % (stem, n, ext)):
+        n += 1
+    return "%s (%d)%s" % (stem, n, ext)
+
+
+def main(argv):
+    print("GTA VI  PS5 save -> Victory import zip\n")
+    if len(argv) in (3, 4):
+        ps5_path, export_path = argv[1], argv[2]
+        out_path = argv[3] if len(argv) == 4 else free_name(os.path.join(os.getcwd(), "Victory-import-PS5.zip"))
+    elif len(argv) == 1:
+        ps5_path = pick_single(PS5_DIR, "your decrypted PS5 save (zip or folder)")
+        export_path = pick_single(EXPORT_DIR, "a save export zip from Victory's Export button", zip_only=True)
+        os.makedirs(OUT_DIR, exist_ok=True)
+        out_path = free_name(os.path.join(OUT_DIR, "Victory-import-PS5.zip"))
+    else:
+        print(__doc__)
+        return 2
+
+    tool = load_tool()
+
+    print("Reading Victory export: %s" % export_path)
+    root, entries = read_victory_export(export_path)
+    n = check_export_format(root, entries)
+    print("  OK (%d slots checked)\n" % n)
+
+    print("Reading PS5 save: %s" % ps5_path)
+    ps5 = read_ps5_saves(tool, ps5_path)
+    print("  found %d story save(s)\n" % len(ps5))
+
+    slots = []
+    print("Converting:")
+    for name, raw in ps5.items():
+        f0, hdr = convert_slot(tool, raw)
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(hdr["timestamp"]))
+        title = hdr["title"].encode("ascii", "replace").decode("ascii")
+        print("  %s  %s  %-30s  OK" % (name, when, title))
+        slots.append((name, f0))
+
+    write_import_zip(out_path, root, entries, slots)
+    print("\nDone! Your import file is:\n  %s\n" % out_path)
+    print("Next: close the game, copy this zip into the Saves folder next to your game\n"
+          "(the same place Victory puts its export zips), then use Victory's Import button.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv))
+    except UserError as e:
+        print("\nERROR: %s" % e)
+        sys.exit(1)
