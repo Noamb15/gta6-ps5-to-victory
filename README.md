@@ -1,6 +1,11 @@
-# GTA VI: PS5 save ➜ Victory
+# GTA VI: PS5 save ⇄ Victory
 
-Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series build).
+Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series build), **and take it back to your PS5** afterwards.
+
+| Direction | App |
+|---|---|
+| **PS5 ➜ Victory** | [⬇ PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe), see [below](#easiest-way-the-app-no-python-needed) |
+| **Victory ➜ PS5** | [⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe), see [Victory ➜ PS5](#victory--ps5-take-your-save-back) |
 
 You give it **only your decrypted PS5 save**. It makes the whole `.zip` for Victory's **IMPORT SAVE** (in-game **F1** menu).
 Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and other VIctory builds with save import/export.
@@ -94,6 +99,42 @@ It doesn't matter if you have 1 save, 10 saves, or only the autosave. The tool f
 
 If a save is damaged and has no backup, that one save is skipped (it tells you which), and all the others are still converted.
 
+## Victory ➜ PS5: take your save back
+
+Played on PC and want to continue on your PS5? **[⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe)**
+
+**What you need:** your **decrypted PS5 save zip** (from Garlic Save Manager, made from your own PS5).
+It's used as the template: a PS5 save holds files only your PS5 account can make, so the result works on **your** PS5.
+Get a fresh one from your PS5 if you can.
+
+**1. Open the app.** Your Victory saves are found on this PC by themselves (or press **Choose...** and pick a zip made by F1 ➜ EXPORT SAVE).
+   It asks for your **decrypted PS5 save zip**, then **where to save**.
+
+![The Victory to PS5 app when it opens](docs/images/to-ps5-1-opened.png)
+
+**2. Done!** You get **`Victory save for PS5 (decrypted).zip`**, laid out exactly like your PS5 save zip.
+
+![Victory to PS5 done](docs/images/to-ps5-3-done.png)
+
+**3. Keep a copy of your original PS5 save.** Then encrypt the new zip with **Garlic Save Manager** (the same way you decrypted it) and put it on your PS5.
+
+What it changes in your PS5 save, and nothing else:
+
+| What | How |
+|---|---|
+| Each story save (`SARC0000`, …) and the autosave (`memory.dat`) | replaced with your Victory save, in the main copy and the PS5's backup copy |
+| The save's title in the PS5 menu (`SUBTITLE` in `param.sfo`) | set to the mission name |
+| Everything else (profile, settings, account files, `chives.json`, icons) | untouched, byte for byte |
+
+- **A PS5 slot with no Victory save** (for example your PS5 has `SARC0003` but Victory doesn't) stays as it was on your PS5.
+- **A Victory save with no PS5 slot yet** is skipped, and the app tells you which one. Make a save in that slot on your PS5 (or let it autosave), decrypt it again, and run the app again.
+
+> **Tested:** your Victory saves, Victory's own Xbox-made saves, other languages, an unzipped PS5 folder, missing slots, and no PS5 autosave.
+> A full circle (PS5 ➜ Victory ➜ PS5) gives back **every file of the PS5 save byte for byte**, with both PS5 saves tested.
+> The last step, encrypting with Garlic and loading on a PS5, can't be tested from a PC. Keep your original PS5 save.
+
+Command line: `python victory_to_ps5.py <decrypted PS5 save zip> [victory export zip, or - for this PC] [where to save]`
+
 ## Troubleshooting
 
 | Message | What to do |
@@ -121,12 +162,13 @@ Safety checks on every run:
 - Every converted save is decrypted again, and must give back **exactly** the same game data as your PS5 save, with all integrity checks passing.
 - Your input files are never changed. A new zip is always written, never overwriting an old one.
 
-All the conversion code is in [`ps5_to_victory.py`](ps5_to_victory.py) (under 400 lines with comments).
-The app's window is [`app.py`](app.py). It runs the exact same conversion code.
+All the conversion code is in [`ps5_to_victory.py`](ps5_to_victory.py) (under 500 lines with comments).
+The way back is [`victory_to_ps5.py`](victory_to_ps5.py): the same steps in reverse (version `2` ➜ `1`).
+The app windows are [`app.py`](app.py) and [`app_to_ps5.py`](app_to_ps5.py). They run the exact same conversion code.
 
 ### Build the .exe yourself
 
-Install Python 3.8+, then double-click **`build_exe.bat`**. It installs [PyInstaller](https://pyinstaller.org) in a separate `.buildenv` folder and creates `dist\PS5-save-to-Victory.exe`.
+Install Python 3.8+, then double-click **`build_exe.bat`**. It installs [PyInstaller](https://pyinstaller.org) in a separate `.buildenv` folder and creates `dist\PS5-save-to-Victory.exe` and `dist\Victory-save-to-PS5.exe`.
 
 ## Credits
 
