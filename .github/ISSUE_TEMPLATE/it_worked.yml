@@ -1,0 +1,33 @@
+name: It worked!
+description: Tell others that a setup works, e.g. a normal PS5 with garlicsaves.com or another game version.
+labels: ["works"]
+body:
+  - type: dropdown
+    id: direction
+    attributes:
+      label: Direction
+      options:
+        - PS5 ➜ Victory
+        - Victory ➜ PS5
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: ps5
+    attributes:
+      label: Your PS5 and save tool
+      options:
+        - Jailbroken PS5 with Garlic Save Manager
+        - Normal PS5 with garlicsaves.com
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version and game title ID
+      description: e.g. v2.1.3, PPSA38500
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything others should know?

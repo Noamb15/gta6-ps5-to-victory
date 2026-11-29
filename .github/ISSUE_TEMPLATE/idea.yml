@@ -1,0 +1,11 @@
+name: Idea or improvement
+description: Suggest a feature, better instructions, or something that's hard to use.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: What should change, and why would it help?
+    validations:
+      required: true
