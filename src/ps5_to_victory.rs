@@ -21,10 +21,37 @@ pub const NEXT_STEPS: &str = "Next: make sure this zip is in the Saves folder ne
 ///   - manual saves:  sdimg_SAVEDATASARCnnnn/SARCnnnn
 ///   - the autosave:  sdimg_sce_sdmemory/memory.dat  (a 2 MB file; the save is at its start)
 ///   - backup copies: sdimg_sce_bu_* (used only if the main copy is missing or damaged)
+/// The encrypted save inside a "SLAYER1" file (chives.dat), if it is one:
+/// "SLAYER1\0", u32 version, then entries of (u32 name length, name, u64 size, data).
+pub fn unwrap_slayer(data: &[u8]) -> Option<Vec<u8>> {
+    if !data.starts_with(b"SLAYER1\0") {
+        return None;
+    }
+    let mut at = 12usize; // magic (8) + version (4)
+    while at + 4 <= data.len() {
+        let name_len = u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?) as usize;
+        at += 4 + name_len;
+        let size = u64::from_le_bytes(data.get(at..at + 8)?.try_into().ok()?) as usize;
+        at += 8;
+        let body = data.get(at..at.checked_add(size)?)?;
+        if body.starts_with(b"ASAV") {
+            return Some(body.to_vec());
+        }
+        at += size;
+    }
+    None
+}
+
 pub fn read_ps5_saves(path: &Path) -> Result<(BTreeMap<String, Vec<(String, Vec<u8>)>>, Vec<String>)> {
     let mut found: BTreeMap<String, Vec<((bool, u64), String, Vec<u8>)>> = BTreeMap::new();
     let mut notes: Vec<String> = Vec::new();
     for (name, data) in files::iter_files(path)? {
+        // Some PS5 save tools keep the original encrypted save inside chives.dat ("SLAYER1" format), next to
+        // a fully decrypted copy: use the original from inside.
+        let data = match unwrap_slayer(&data) {
+            Some(inner) => inner,
+            None => data,
+        };
         let short = files::short_name(&name);
         let stripped: &[u8] = {
             let skip = data.iter().take_while(|b| [0xEF, 0xBB, 0xBF, b' ', b'\r', b'\n', b'\t'].contains(b)).count();

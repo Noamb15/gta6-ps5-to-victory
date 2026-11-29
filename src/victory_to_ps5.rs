@@ -17,37 +17,162 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub const OUT_NAME: &str = "Victory save for PS5 (Garlic import).zip";
+pub const OUT_NAME_NORMAL: &str = "Victory save for PS5 (garlicsaves.com).zip";
 pub const HOW_TO: &str = "HOW TO IMPORT INTO GARLIC.txt";
+pub const HOW_TO_NORMAL: &str = "HOW TO PUT IT ON YOUR PS5 (garlicsaves.com).txt";
 const AUTOSAVE: &str = "SARC0015"; // on PS5 it lives in sce_sdmemory/memory.dat
 
-pub const NEXT_STEPS: &str = "Next: unzip it and open the folder inside (PPSA38500). Select ALL the folders in it (Ctrl+A)\nand drag them together onto Garlic Save Manager's IMPORT page (not the PPSA38500 folder itself).\nThe zip also has \"HOW TO IMPORT INTO GARLIC.txt\", which says which save each folder is.\nKeep a copy of your original PS5 save, just in case.";
+/// Which PS5 the saves go to, which decides the steps to put them on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Console {
+    /// a jailbroken PS5: Garlic Save Manager's IMPORT (tested on a real PS5)
+    Jailbroken,
+    /// a normal PS5: encrypt on garlicsaves.com with your account ID, then put it on the PS5
+    Normal,
+}
 
-/// The steps in HOW TO IMPORT INTO GARLIC.txt, with the folders this zip holds: (slot, folder, title).
-fn how_to(top: &str, import: &[(String, String, String)]) -> String {
-    let mut t = String::new();
-    t.push_str("GTA VI: your Victory saves, ready to import into your PS5 with Garlic Save Manager\r\n");
-    t.push_str("==================================================================================\r\n\r\n");
-    t.push_str("Before you start: keep a copy of your original PS5 save (the zip Garlic gave you when you decrypted it).\r\n\r\n");
-    t.push_str(&format!("1. Unzip this zip and open the \"{}\" folder inside it.\r\n", top));
-    t.push_str(&format!("2. Select ALL {} folder(s) in it (click one, then press Ctrl+A).\r\n", import.len()));
-    t.push_str("3. In Garlic Save Manager, open the IMPORT tab and drag the selected folders onto it, all together.\r\n");
-    t.push_str("   Garlic imports each folder as its own save and replaces that slot on your PS5.\r\n");
-    t.push_str(&format!("   Do NOT drag the \"{}\" folder itself: Garlic would say \"Folder must contain one sce_sys/param.sfo\".\r\n", top));
-    t.push_str("4. Start the game and load your save.\r\n\r\n");
-    t.push_str("What each folder is:\r\n");
-    for (slot, folder, title) in import {
-        let what = if slot == AUTOSAVE { "autosave" } else { "story save" };
-        t.push_str(&format!("  {}  ->  {} ({}, {})\r\n", folder, title, what, slot));
+/// How the save folders are packed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pack {
+    /// one zip with all the save folders in one top folder
+    AllInOne,
+    /// one zip per save (garlicsaves.com's Encrypt takes one save per zip), all in one folder
+    PerSave,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Options {
+    pub console: Console,
+    pub pack: Pack,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { console: Console::Jailbroken, pack: Pack::AllInOne }
     }
-    t.push_str("\r\nNot in this zip, on purpose (they stay as they are on your PS5, and you don't need to import them):\r\n");
-    t.push_str("  sdimg_SAVEDATAPlayer                   your PS5 profile, not story progress. Victory's profile is laid out\r\n");
-    t.push_str("                                         differently (the PS5 one has extra PS5-only fields), so your PS5 keeps its own.\r\n");
-    t.push_str("  sdimg_SAVEDATASettingsProfileSettings  your PS5 game settings. Victory has no such save (it uses settings.xml).\r\n");
-    t.push_str("  sdimg_SAVEDATA00                       an empty save the game makes: just a name, with no save data in it.\r\n");
-    t.push_str("  sdimg_sce_bu_...                       the PS5's backup copies. They point at the same slots as the folders above.\r\n");
-    t.push_str("  any slot Victory has no save for.\r\n");
-    t.push_str("\r\nMade with https://github.com/Noamb15/gta6-ps5-to-victory\r\n");
+}
+
+impl Options {
+    /// The usual way for each PS5: all in one for Garlic's IMPORT, one zip per save for garlicsaves.com.
+    pub fn for_console(console: Console) -> Self {
+        Options { console, pack: if console == Console::Jailbroken { Pack::AllInOne } else { Pack::PerSave } }
+    }
+    pub fn out_name(&self) -> &'static str {
+        match self.console {
+            Console::Jailbroken => OUT_NAME,
+            Console::Normal => OUT_NAME_NORMAL,
+        }
+    }
+    fn how_to_name(&self) -> &'static str {
+        match self.console {
+            Console::Jailbroken => HOW_TO,
+            Console::Normal => HOW_TO_NORMAL,
+        }
+    }
+}
+
+/// What to do next: (the main step, the details). `n` = number of saves.
+pub fn next_steps(o: Options, n: usize) -> (String, String) {
+    let s = if n == 1 { "" } else { "s" };
+    match (o.console, o.pack) {
+        (Console::Jailbroken, Pack::AllInOne) => (
+            format!("Next: unzip it and open the folder inside (PPSA38500). Select all {} folder{} in it (Ctrl+A) and drag them together onto Garlic Save Manager's IMPORT page.", n, s),
+            "Don't drag the PPSA38500 folder itself. The how-to file in the zip says which save each folder is. Keep a copy of your original PS5 save.".to_string(),
+        ),
+        (Console::Jailbroken, Pack::PerSave) => (
+            format!("Next: in this folder, unzip all {} zip{} (select them, right-click, Extract). Then drag all the sdimg_ folders together onto Garlic Save Manager's IMPORT page.", n, s),
+            "Each zip holds one save. The how-to file in the folder says which save each zip is. Keep a copy of your original PS5 save.".to_string(),
+        ),
+        (Console::Normal, Pack::PerSave) => (
+            format!("Next: open garlicsaves.com › Encrypt, pick your profile (your account ID), and upload the {} zip{} in this folder one at a time. Download each encrypted save and put it on your PS5 the way garlicsaves.com shows.", n, s),
+            "Each zip holds one save, as garlicsaves.com wants. Keep a copy of your original PS5 save.".to_string(),
+        ),
+        (Console::Normal, Pack::AllInOne) => (
+            format!("Next: garlicsaves.com › Encrypt takes one save at a time. Unzip this zip, open the PPSA38500 folder, and upload its {} sdimg_ folder{} one by one with \"browse folder\".", n, s),
+            "Tip: choose \"One zip per save\" to get ready-to-upload zips instead. Keep a copy of your original PS5 save.".to_string(),
+        ),
+    }
+}
+
+/// The steps in the how-to file, with the saves it holds: (slot, folder, title, zip name if one zip per save).
+fn how_to(o: Options, top: &str, import: &[(String, String, String, String)]) -> String {
+    let mut t = String::new();
+    let line = |t: &mut String, x: &str| {
+        t.push_str(x);
+        t.push_str("\r\n");
+    };
+    let n = import.len();
+    match o.console {
+        Console::Jailbroken => {
+            line(&mut t, "GTA VI: your Victory saves, ready to import into your JAILBROKEN PS5 with Garlic Save Manager");
+            line(&mut t, "===============================================================================================");
+            line(&mut t, "");
+            line(&mut t, "Before you start: keep a copy of your original PS5 save (the zip Garlic gave you when you decrypted it).");
+            line(&mut t, "");
+            if o.pack == Pack::AllInOne {
+                line(&mut t, &format!("1. Unzip this zip and open the \"{}\" folder inside it.", top));
+                line(&mut t, &format!("2. Select ALL {} folder(s) in it (click one, then press Ctrl+A).", n));
+            } else {
+                line(&mut t, &format!("1. In this folder, unzip all {} zip(s): select them, right-click, Extract (each holds one save folder).", n));
+                line(&mut t, &format!("2. Select ALL {} sdimg_ folder(s) you got (click one, then Ctrl+click the others).", n));
+            }
+            line(&mut t, "3. In Garlic Save Manager, open the IMPORT tab and drag the selected folders onto it, all together.");
+            line(&mut t, "   Garlic imports each folder as its own save and replaces that slot on your PS5.");
+            line(&mut t, &format!("   Do NOT drag the \"{}\" folder itself: Garlic would say \"Folder must contain one sce_sys/param.sfo\".", top));
+            line(&mut t, "4. Start the game and load your save.");
+        }
+        Console::Normal => {
+            line(&mut t, "GTA VI: your Victory saves, ready to encrypt on garlicsaves.com for a NORMAL (not jailbroken) PS5");
+            line(&mut t, "=================================================================================================");
+            line(&mut t, "");
+            line(&mut t, "Before you start: keep a copy of your original PS5 save.");
+            line(&mut t, "");
+            line(&mut t, "1. Open https://garlicsaves.com/encrypt and pick your profile (PROFILE / ACCOUNT ID): it must be the PS5");
+            line(&mut t, "   account the save goes to.");
+            if o.pack == Pack::PerSave {
+                line(&mut t, &format!("2. Upload ONE zip from this folder (\"browse zip\") and press Encrypt. Do it for each of the {} zip(s).", n));
+            } else {
+                line(&mut t, &format!("2. Unzip this zip and open the \"{}\" folder. garlicsaves.com takes ONE save at a time, so upload", top));
+                line(&mut t, &format!("   each of its {} sdimg_ folder(s) on its own (\"browse folder\") and press Encrypt each time.", n));
+            }
+            line(&mut t, "3. Download each encrypted save and put it on your PS5 the way garlicsaves.com shows.");
+            line(&mut t, "4. Start the game and load your save.");
+        }
+    }
+    line(&mut t, "");
+    line(&mut t, if o.pack == Pack::PerSave { "What each zip is:" } else { "What each folder is:" });
+    for (slot, folder, title, zip) in import {
+        let what = if slot == AUTOSAVE { "autosave" } else { "story save" };
+        let name = if o.pack == Pack::PerSave { zip.as_str() } else { folder.as_str() };
+        line(&mut t, &format!("  {}  ->  {} ({}, {})", name, title, what, slot));
+    }
+    line(&mut t, "");
+    line(&mut t, "Not included, on purpose (they stay as they are on your PS5, and you don't need them):");
+    line(&mut t, "  sdimg_SAVEDATAPlayer                   your PS5 profile, not story progress. Victory's profile is laid out");
+    line(&mut t, "                                         differently (the PS5 one has extra PS5-only fields), so your PS5 keeps its own.");
+    line(&mut t, "  sdimg_SAVEDATASettingsProfileSettings  your PS5 game settings. Victory has no such save (it uses settings.xml).");
+    line(&mut t, "  sdimg_SAVEDATA00                       an empty save the game makes: just a name, with no save data in it.");
+    line(&mut t, "  sdimg_sce_bu_...                       the PS5's backup copies. They point at the same slots as the saves above.");
+    line(&mut t, "  any slot Victory has no save for.");
+    line(&mut t, "");
+    line(&mut t, "Made with https://github.com/Noamb15/gta6-ps5-to-victory");
     t
+}
+
+/// A file name made from a save's title (no characters Windows doesn't allow in names).
+fn safe_name(s: &str) -> String {
+    let mut out: String = s.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
+    out = out.trim().trim_end_matches('.').to_string();
+    out.chars().take(80).collect()
+}
+
+/// `path`, or "path (2)", "path (3)"... if it's taken (for a folder).
+fn free_dir(path: &Path) -> PathBuf {
+    if !path.exists() {
+        return path.to_path_buf();
+    }
+    let base = path.to_string_lossy().to_string();
+    (2..).map(|n| PathBuf::from(format!("{} ({})", base, n))).find(|p| !p.exists()).unwrap()
 }
 
 fn parent(name: &str) -> &str {
@@ -294,12 +419,12 @@ pub fn sfo_string(sfo: &[u8], key: &str) -> Option<String> {
     None
 }
 
-pub fn output_path(target: &Path) -> Result<PathBuf> {
+pub fn output_path(target: &Path, opts: Options) -> Result<PathBuf> {
     if target.to_string_lossy().to_lowercase().ends_with(".zip") {
         return Ok(target.to_path_buf());
     }
     std::fs::create_dir_all(target)?;
-    Ok(free_name(&target.join(OUT_NAME)))
+    Ok(free_name(&target.join(opts.out_name())))
 }
 
 pub struct Outcome {
@@ -314,7 +439,7 @@ fn when(ts: u64) -> String {
 }
 
 /// The whole conversion. source None = this PC's Victory saves.
-pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, log: Log) -> Result<Outcome> {
+pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, opts: Options, log: Log) -> Result<Outcome> {
     let p = params::load(log)?;
     let xbox = read_victory_saves(source, log)?;
     log(&format!("  found {} story save(s)\n", xbox.len()));
@@ -420,48 +545,86 @@ pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, log: Log) 
         log(&format!("\nKept as they were on your PS5 (no Victory save for them): {}", untouched.join(", ")));
     }
 
-    let out = output_path(target)?;
+    let out = output_path(target, opts)?;
     let now = files::zip_now();
-    // Only the folders to import, all in one top folder (the PS5 save's own, e.g. "PPSA38500"), so that
-    // "select all in it and drag" is exactly right.
+    // Only the save folders to import, from the PS5 save's own top folder (e.g. "PPSA38500").
     let top_in = parent(import.first().map(|x| x.1.as_str()).unwrap_or("")).to_string();
     let top = match top_in.rsplit('/').next() {
         Some(t) if !t.is_empty() => t.to_string(),
         _ => "PPSA38500".to_string(),
     };
-    let rename = |name: &str| -> String {
-        let rest = if top_in.is_empty() { name } else { name.strip_prefix(&format!("{}/", top_in)).unwrap_or(name) };
-        format!("{}/{}", top, rest)
+    let inner = |name: &str| -> String {
+        if top_in.is_empty() { name.to_string() } else { name.strip_prefix(&format!("{}/", top_in)).unwrap_or(name).to_string() }
     };
-    let mut written = HashSet::new(); // some PS5 save zips hold every file twice (identical copies): write each name once
-    let mut list: Vec<(String, bool, zip::CompressionMethod, zip::DateTime, &[u8])> = Vec::new();
-    list.push((format!("{}/", top), true, zip::CompressionMethod::Stored, now, &[]));
-    for (i, e) in entries.iter().enumerate() {
-        let name = e.name.trim_end_matches('/');
-        let wanted = import.iter().any(|(_, f, _)| name == f || name.starts_with(&format!("{}/", f)));
-        if !wanted || !written.insert(e.name.clone()) {
-            continue;
+    // the files of one save folder, once each (some PS5 save zips hold every file twice)
+    let folder_files = |f: &str| -> Vec<(String, bool, zip::CompressionMethod, zip::DateTime, &[u8])> {
+        let mut seen = HashSet::new();
+        let mut v = Vec::new();
+        for (i, e) in entries.iter().enumerate() {
+            let name = e.name.trim_end_matches('/');
+            if !(name == f || name.starts_with(&format!("{}/", f))) || !seen.insert(e.name.clone()) {
+                continue;
+            }
+            let data: &[u8] = new.get(&i).map(|v| v.as_slice()).unwrap_or(&e.data);
+            let method = if e.is_dir { zip::CompressionMethod::Stored } else { e.method };
+            let mut n = inner(name);
+            if e.is_dir {
+                n.push('/');
+            }
+            v.push((n, e.is_dir, method, e.modified.unwrap_or(now), data));
         }
-        let data: &[u8] = new.get(&i).map(|v| v.as_slice()).unwrap_or(&e.data);
-        let method = if e.is_dir { zip::CompressionMethod::Stored } else { e.method };
-        let mut n = rename(name);
-        if e.is_dir {
-            n.push('/');
+        v
+    };
+    let zip_name = |slot: &str, title: &str| -> String {
+        if slot == AUTOSAVE {
+            // the title starts with "(Autosave) " in the game's language: drop that part, the name already says it
+            let t = title.trim();
+            let t = if t.starts_with('(') { t.split_once(')').map(|x| x.1.trim()).filter(|x| !x.is_empty()).unwrap_or(t) } else { t };
+            format!("Autosave - {}.zip", safe_name(t))
+        } else {
+            format!("{} - {}.zip", slot, safe_name(title))
         }
-        list.push((n, e.is_dir, method, e.modified.unwrap_or(now), data));
-    }
-    let shown: Vec<(String, String, String)> =
-        import.iter().map(|(s, f, t)| (s.clone(), f.rsplit('/').next().unwrap_or(f).to_string(), t.clone())).collect();
-    let text = how_to(&top, &shown);
-    list.push((HOW_TO.to_string(), false, zip::CompressionMethod::Deflated, now, text.as_bytes()));
-    files::write_zip(&out, &list)?;
+    };
+    let shown: Vec<(String, String, String, String)> = import
+        .iter()
+        .map(|(s, f, t)| (s.clone(), f.rsplit('/').next().unwrap_or(f).to_string(), t.clone(), zip_name(s, t)))
+        .collect();
+    let text = how_to(opts, &top, &shown);
+    let result = match opts.pack {
+        Pack::AllInOne => {
+            let mut list: Vec<(String, bool, zip::CompressionMethod, zip::DateTime, &[u8])> = Vec::new();
+            list.push((format!("{}/", top), true, zip::CompressionMethod::Stored, now, &[]));
+            for (_, f, _) in &import {
+                for (n, d, m, w, data) in folder_files(f) {
+                    list.push((format!("{}/{}", top, n), d, m, w, data));
+                }
+            }
+            list.push((opts.how_to_name().to_string(), false, zip::CompressionMethod::Deflated, now, text.as_bytes()));
+            files::write_zip(&out, &list)?;
+            out.clone()
+        }
+        Pack::PerSave => {
+            // a folder named like the zip would be, with one zip per save in it
+            let dir = free_dir(&out.with_extension(""));
+            std::fs::create_dir_all(&dir)?;
+            for ((_, f, _), (_, _, _, zname)) in import.iter().zip(&shown) {
+                files::write_zip(&dir.join(zname), &folder_files(f))?;
+            }
+            std::fs::write(dir.join(opts.how_to_name()), text.as_bytes())?;
+            dir
+        }
+    };
     let extra = if skipped.is_empty() { String::new() } else { format!(", {} skipped: {}", skipped.len(), skipped.join(", ")) };
     log(&format!("\n{} save(s) converted{}.", done, extra));
-    log(&format!("\nDone! Your zip for Garlic's IMPORT is:\n  {}\n", out.to_string_lossy()));
-    log(&format!("It holds only the {} save folder(s) to import, in its \"{}\" folder:", shown.len(), top));
-    for (slot, folder, title) in &shown {
-        log(&format!("  {}  ->  {}{}", folder, title, if slot == AUTOSAVE { "  (autosave)" } else { "" }));
+    match (opts.console, opts.pack) {
+        (Console::Jailbroken, Pack::AllInOne) => log(&format!("\nDone! Your zip for Garlic's IMPORT is:\n  {}\n", result.to_string_lossy())),
+        (Console::Normal, Pack::AllInOne) => log(&format!("\nDone! Your zip for garlicsaves.com is:\n  {}\n", result.to_string_lossy())),
+        (_, Pack::PerSave) => log(&format!("\nDone! Your saves, one zip each, are in:\n  {}\n", result.to_string_lossy())),
+    }
+    for (slot, folder, title, zname) in &shown {
+        let name = if opts.pack == Pack::PerSave { zname } else { folder };
+        log(&format!("  {}  ->  {}{}", name, title, if slot == AUTOSAVE { "  (autosave)" } else { "" }));
     }
     log("");
-    Ok(Outcome { zip: out, converted: done, skipped })
+    Ok(Outcome { zip: result, converted: done, skipped })
 }

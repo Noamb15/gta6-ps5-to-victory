@@ -88,6 +88,7 @@ impl Converter for Ps5ToVictory {
                 ),
                 ("Save it in", "Your game's Saves folder, next to game_scarlett_master.exe (choosing the game folder works too)."),
             ],
+            options: vec![],
             icon: include_bytes!("../../assets/ps5-to-victory.rgba"),
             theme: Theme {
                 background: include_bytes!("../../assets/sunset-bg.png"),

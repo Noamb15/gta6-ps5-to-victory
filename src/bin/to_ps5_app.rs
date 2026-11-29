@@ -3,6 +3,8 @@
 //!   1. Victory saves: this PC's are found by themselves (or choose a zip from F1 > EXPORT SAVE)
 //!   2. your decrypted PS5 save zip (from Garlic Save Manager), used as the template
 //!   3. where to save (a normal "Save as" window)
+//! Two choices above the steps: which PS5 (jailbroken: Garlic Save Manager's IMPORT; normal: garlicsaves.com)
+//! and how to pack the saves (all in one zip, or one zip per save).
 //! Tested on a real PS5 (autosave and story slots, imported with Garlic Save Manager's IMPORT).
 //! Command line (no window): Victory-save-to-PS5.exe <PS5 save zip> <victory zip/folder or -> <folder or output zip>
 
@@ -11,6 +13,7 @@
 #[path = "../gui/ui.rs"]
 mod ui;
 
+use gta6save::victory_to_ps5::{Console, Options, Pack};
 use gta6save::{victory, victory_to_ps5};
 use std::path::{Path, PathBuf};
 use ui::{Color32, Converter, Dialogs, Done, Job, Look, Settings, Theme};
@@ -22,7 +25,19 @@ struct VictoryToPs5 {
     source_text: String,
     ps5: String,
     out: String,
+    opts: Options,
     settings: Settings,
+}
+
+fn opts_from(settings: &Settings) -> Options {
+    let console = if settings.get("console") == "normal" { Console::Normal } else { Console::Jailbroken };
+    let mut o = Options::for_console(console);
+    match settings.get("pack").as_str() {
+        "per_save" => o.pack = Pack::PerSave,
+        "all_in_one" => o.pack = Pack::AllInOne,
+        _ => {}
+    }
+    o
 }
 
 impl VictoryToPs5 {
@@ -93,7 +108,7 @@ impl VictoryToPs5 {
                 _ => ui::downloads(),
             }
         };
-        let Some(p) = d.save_zip("Step 3 of 3: save the new PS5 save as...", &start, victory_to_ps5::OUT_NAME) else {
+        let Some(p) = d.save_zip("Step 3 of 3: save the new PS5 save as...", &start, self.opts.out_name()) else {
             return false;
         };
         self.settings.set("dest_dir", &ui::dir_of(&p));
@@ -107,11 +122,11 @@ impl Converter for VictoryToPs5 {
         Look {
             window_title: APP_NAME,
             title: "Take your Victory save back to PS5",
-            subtitle: "Puts your Victory GTA VI story saves into your own PS5 save, ready for Garlic's IMPORT.",
+            subtitle: "Puts your Victory GTA VI story saves into your own PS5 save, for a jailbroken or a normal PS5.",
             chip: "VICTORY ➜ PS5",
             banner: Some((
                 "✓  TESTED ON A REAL PS5",
-                "Saves made by this app loaded and played on a real PS5 (the autosave and the story slots). Still keep a backup of your original PS5 save.",
+                "Imported with Garlic Save Manager on a jailbroken PS5, saves made by this app loaded and played (autosave and story slots). For a normal PS5, use garlicsaves.com. Keep a backup of your original PS5 save.",
                 false,
             )),
             go_text: "Convert to PS5",
@@ -121,7 +136,22 @@ impl Converter for VictoryToPs5 {
                     "Your decrypted PS5 save",
                     "A fresh PPSA38500_saves_dec.zip from YOUR PS5: Garlic Save Manager › BROWSE › ⋮ next to GTA VI › Export All Decrypted. It holds your PS5 account's files. Your PS5 needs a save in each slot you bring back.",
                 ),
-                ("Save as", "Where to save the zip for Garlic's IMPORT. It holds only the save folders to import."),
+                (
+                    "Save as",
+                    "Where to save. All in one: this zip. One zip per save: a folder with this name, with a zip for each save in it.",
+                ),
+            ],
+            options: vec![
+                (
+                    "Your PS5",
+                    "Decides the steps you get for putting the saves on your PS5.",
+                    vec!["Jailbroken PS5 (Garlic Save Manager)", "Normal PS5 (garlicsaves.com)"],
+                ),
+                (
+                    "Files",
+                    "garlicsaves.com encrypts one save at a time, so \"One zip per save\" fits it. Garlic's IMPORT takes them all at once.",
+                    vec!["All in one zip", "One zip per save"],
+                ),
             ],
             icon: include_bytes!("../../assets/victory-to-ps5.rgba"),
             theme: Theme {
@@ -185,23 +215,34 @@ impl Converter for VictoryToPs5 {
         None
     }
     fn job(&self) -> Job {
-        let (ps5, source, out) = (PathBuf::from(&self.ps5), self.source.clone().map(PathBuf::from), PathBuf::from(&self.out));
-        Box::new(move |log| victory_to_ps5::run(&ps5, source.as_deref(), &out, log).map(|o| (o.zip, o.converted, o.skipped)))
+        let (ps5, source, out, opts) = (PathBuf::from(&self.ps5), self.source.clone().map(PathBuf::from), PathBuf::from(&self.out), self.opts);
+        Box::new(move |log| victory_to_ps5::run(&ps5, source.as_deref(), &out, opts, log).map(|o| (o.zip, o.converted, o.skipped)))
+    }
+    fn option(&self, i: usize) -> usize {
+        match i {
+            0 => (self.opts.console == Console::Normal) as usize,
+            _ => (self.opts.pack == Pack::PerSave) as usize,
+        }
+    }
+    fn set_option(&mut self, i: usize, choice: usize) {
+        if i == 0 {
+            let old_name = self.opts.out_name();
+            self.opts = Options::for_console(if choice == 1 { Console::Normal } else { Console::Jailbroken });
+            self.settings.set("console", if choice == 1 { "normal" } else { "jailbroken" });
+            self.settings.set("pack", "");
+            // a "Save as" name that is still the other PS5's default name follows the choice
+            if Path::new(&self.out).file_name().map(|n| n.to_string_lossy() == old_name).unwrap_or(false) {
+                self.out = Path::new(&self.out).with_file_name(self.opts.out_name()).to_string_lossy().to_string();
+            }
+        } else {
+            self.opts.pack = if choice == 1 { Pack::PerSave } else { Pack::AllInOne };
+            self.settings.set("pack", if choice == 1 { "per_save" } else { "all_in_one" });
+        }
     }
     fn success(&self, done: &Done) -> (String, Vec<(String, bool, Option<ui::Color32>)>) {
         let n = done.1;
-        let mut next = vec![
-            (
-                format!(
-                    "Next: unzip it and open the folder inside (PPSA38500). Select all {} folder{} in it (Ctrl+A) and drag them together onto Garlic Save Manager's IMPORT page.",
-                    n,
-                    if n == 1 { "" } else { "s" }
-                ),
-                true,
-                None,
-            ),
-            ("Don't drag the PPSA38500 folder itself. \"HOW TO IMPORT INTO GARLIC.txt\" in the zip says which save each folder is. Keep a copy of your original PS5 save.".to_string(), false, None),
-        ];
+        let (main, more) = victory_to_ps5::next_steps(self.opts, n);
+        let mut next = vec![(main, true, None), (more, false, None)];
         if !done.2.is_empty() {
             next.push((format!("Skipped (see details): {}", done.2.join(", ")), true, None));
         }
@@ -215,7 +256,7 @@ fn main() {
         let ps5 = PathBuf::from(&args[0]);
         let source = (args[1] != "-").then(|| PathBuf::from(&args[1]));
         let out = PathBuf::from(&args[2]);
-        let job: Job = Box::new(move |log| victory_to_ps5::run(&ps5, source.as_deref(), &out, log).map(|o| (o.zip, o.converted, o.skipped)));
+        let job: Job = Box::new(move |log| victory_to_ps5::run(&ps5, source.as_deref(), &out, Options::default(), log).map(|o| (o.zip, o.converted, o.skipped)));
         std::process::exit(ui::headless("victory-to-ps5.log", &args[2], job));
     }
     let settings = Settings::load("settings-to-ps5.json");
@@ -223,7 +264,8 @@ fn main() {
     let source_text = victory::victory_save_folder()
         .and_then(|f| f.parent().and_then(|p| p.parent()).map(ui::norm))
         .unwrap_or_default();
-    let mut app = VictoryToPs5 { source: None, source_text, ps5: String::new(), out: String::new(), settings };
+    let opts = opts_from(&settings);
+    let mut app = VictoryToPs5 { source: None, source_text, ps5: String::new(), out: String::new(), opts, settings };
     if let Some(p) = args.first().filter(|p| Path::new(p).is_file()) {
         // a zip was dropped onto the .exe
         match victory_to_ps5::zip_kind(Path::new(p)) {

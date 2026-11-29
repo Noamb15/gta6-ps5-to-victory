@@ -4,6 +4,9 @@
 
 Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series build), **and take it back to your PS5** afterwards.
 In other words: a **GTA 6 save transfer from PS5 to PC and from PC back to PS5**, for your story saves and your autosave.
+Works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)
 
 | Direction | App |
 |---|---|
@@ -30,6 +33,10 @@ Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and 
 ## Get your decrypted PS5 save
 
 Both apps need your PS5 save **decrypted**, as Garlic Save Manager exports it. Here's how to get the right zip:
+
+> **No jailbroken PS5?** Decrypt your save on [garlicsaves.com](https://garlicsaves.com/decrypt) instead (see
+> [Normal PS5: garlicsaves.com](#normal-ps5-no-jailbreak-garlicsavescom)). Its zips work too, including the ones that keep
+> the original save inside a `chives.dat` next to a decrypted copy.
 
 1. Open **Garlic Save Manager** for your PS5 and go to the **BROWSE** tab.
 2. Find **Grand Theft Auto VI** (`PPSA38500`) and click the **⋮** next to its name.
@@ -150,7 +157,16 @@ Played on PC and want to continue on your PS5? **[⬇ Victory-save-to-PS5.exe](h
 (see [Get your decrypted PS5 save](#get-your-decrypted-ps5-save)).
 It's used as the template: a PS5 save holds files only your PS5 account can make, so the result works on **your** PS5.
 
-**1. Open the app.** Step 1 already shows your Victory saves folder, found by itself.
+**1. Open the app.** At the top, pick **your PS5** and **how you want the files**:
+
+| Your PS5 | Files you get | How to put them on your PS5 |
+|---|---|---|
+| **Jailbroken PS5 (Garlic Save Manager)** ✅ tested | **All in one zip** (default) | Garlic Save Manager's **IMPORT**: steps below |
+| **Normal PS5 (garlicsaves.com)** | **One zip per save** (default), because garlicsaves.com encrypts one save at a time | garlicsaves.com's **Encrypt**: see [Normal PS5: garlicsaves.com](#normal-ps5-no-jailbreak-garlicsavescom) |
+
+   You can switch between **All in one zip** and **One zip per save** for either PS5. The app remembers your choices.
+
+   Step 1 already shows your Victory saves folder, found by itself.
    To use a zip made by F1 ➜ EXPORT SAVE instead, press **Choose...** there.
    Then it asks for your **decrypted PS5 save zip** (from Garlic, e.g. `PPSA38500_saves_dec.zip`), and where to save the new zip in a normal **Save as** window.
    If you pick the wrong zip (a Victory save instead of your PS5 save, or the other way round), it tells you and asks again.
@@ -201,7 +217,34 @@ What's in each save folder, compared with your PS5 save:
 > **And on a real PS5:** a full circle (PS5 save ➜ Victory ➜ F1 EXPORT SAVE ➜ this app ➜ Garlic's IMPORT ➜ PS5) loaded and played,
 > with every story save and the autosave showing the right mission and progress in the game's load menu.
 
-Command line: `gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip, or - for this PC] [where to save]`
+Command line: `gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip, or - for this PC] [where to save] [--normal-ps5] [--per-save | --all-in-one]`
+
+### Normal PS5 (no jailbreak): garlicsaves.com
+
+> [!IMPORTANT]
+> **Keep a backup of your original PS5 save** before you put a converted save on your PS5.
+
+[garlicsaves.com](https://garlicsaves.com/) (by earthonion, who also made Garlic Save Manager) decrypts and encrypts PS5 saves online,
+for **your PS5 account ID**, so you don't need a jailbroken PS5.
+
+**1. Get your decrypted PS5 save:** on [garlicsaves.com › Decrypt](https://garlicsaves.com/decrypt), upload your encrypted save and download the decrypted zip.
+   That zip is your template (step 2 of the app).
+
+![garlicsaves.com Decrypt page](docs/images/garlicsaves-decrypt.png)
+
+**2. Make the files:** open **Victory-save-to-PS5.exe**, pick **Normal PS5 (garlicsaves.com)** at the top (it picks **One zip per save** for you),
+   choose your decrypted zip, and press **Convert to PS5**. You get a folder **`Victory save for PS5 (garlicsaves.com)`** with:
+   - one zip per save, like `SARC0000 - Slam Dunk.zip` and `Autosave - Coffee Break.zip` (each holds exactly one save folder with `sce_sys`, as garlicsaves.com wants)
+   - **`HOW TO PUT IT ON YOUR PS5 (garlicsaves.com).txt`**, which says which save each zip is
+
+![Victory to PS5 for a normal PS5](docs/images/to-ps5-normal-done.png)
+
+**3. Encrypt them:** on [garlicsaves.com › Encrypt](https://garlicsaves.com/encrypt), pick **your profile (account ID)**: it must be the PS5 account the save goes to.
+   Then upload **one** zip (**browse zip**) and press **Encrypt**. Do it once for each zip.
+
+![garlicsaves.com Encrypt page](docs/images/garlicsaves-encrypt.png)
+
+**4. Put them on your PS5** the way garlicsaves.com shows, start the game and load your save.
 
 ## Troubleshooting
 
@@ -279,3 +322,6 @@ This repo contains **no game files, no saves, and no keys**. Only use it with sa
 
 The code in this repo is [MIT licensed](LICENSE). `gta6_save_tool.py` belongs to its author (alfizari) and is not part of this repo.
 The apps show **"Made by Noamb15"** at the bottom; clicking it opens [@BusiNoam on X](https://x.com/BusiNoam).
+Next to it are links to this repo and to [Ko-fi](https://ko-fi.com/noamb15). If this tool helped you, you can support it there:
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)

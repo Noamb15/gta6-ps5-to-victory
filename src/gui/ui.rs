@@ -44,6 +44,7 @@ pub const WARN_TEXT: Color32 = Color32::from_rgb(0xE9, 0xC8, 0x8A);
 pub const LINK: Color32 = Color32::from_rgb(0x8F, 0xB0, 0xFF);
 pub const X_URL: &str = "https://x.com/BusiNoam";
 pub const REPO_URL: &str = "https://github.com/Noamb15/gta6-ps5-to-victory";
+pub const KOFI_URL: &str = "https://ko-fi.com/noamb15";
 
 /// Opens a web page in the default browser (the standard Windows way, with a fallback).
 /// With GTA6SAVE_OPEN_LOG set (tests), the address is written to that file instead.
@@ -70,6 +71,11 @@ pub fn reveal_in_explorer(path: &Path) {
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
             let _ = writeln!(f, "explorer /select,\"{}\"", file);
+        }
+    }
+    if full.is_dir() {
+        if shell_open(&file) {
+            return;
         }
     }
     if full.is_file() {
@@ -169,6 +175,8 @@ pub struct TestScript {
     pub prefix: String,
     pub report: Option<String>,
     pub stay_open: bool,
+    /// choices to pick before anything else (index of the choice for each option card)
+    pub options: Vec<usize>,
     pub asked: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -190,6 +198,7 @@ impl TestScript {
             prefix: s("prefix").unwrap_or_default(),
             report: s("report"),
             stay_open: v.get("stay_open").and_then(|x| x.as_bool()).unwrap_or(false),
+            options: v.get("options").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as usize)).collect()).unwrap_or_default(),
             ..Default::default()
         })
     }
@@ -374,6 +383,8 @@ pub struct Look {
     pub banner: Option<(&'static str, &'static str, bool)>,
     pub go_text: &'static str,
     pub steps: Vec<(&'static str, &'static str)>,
+    /// choice cards shown above the steps: (title, hint, the choices)
+    pub options: Vec<(&'static str, &'static str, Vec<&'static str>)>,
     /// 64x64 RGBA pixels for the window's title bar icon
     pub icon: &'static [u8],
     pub theme: Theme,
@@ -421,6 +432,11 @@ pub trait Converter {
     fn job(&self) -> Job;
     /// The result card's title and its "Next" lines (text, bold).
     fn success(&self, done: &Done) -> (String, Vec<(String, bool, Option<Color32>)>);
+    /// The picked choice of option card `i` (see Look::options).
+    fn option(&self, _i: usize) -> usize {
+        0
+    }
+    fn set_option(&mut self, _i: usize, _choice: usize) {}
 }
 
 enum Msg {
@@ -459,9 +475,14 @@ pub struct Shell<C: Converter> {
 }
 
 impl<C: Converter> Shell<C> {
-    pub fn new(conv: C) -> Self {
+    pub fn new(mut conv: C) -> Self {
         let look = conv.look();
         let test = TestScript::from_env();
+        if let Some(t) = &test {
+            for (i, &c) in t.options.iter().enumerate() {
+                conv.set_option(i, c);
+            }
+        }
         let shot = if test.as_ref().and_then(|t| t.shots_dir.as_ref()).is_some() { Shot::Opened } else { Shot::Idle };
         Shell {
             conv,
@@ -693,7 +714,7 @@ impl<C: Converter> Shell<C> {
         paint_cover(ui.painter(), &tex.bg, ui.max_rect());
         let th = self.look.theme;
 
-        // footer, always visible at the bottom: "Made by Noamb15" (opens Noamb15's X account) and the GitHub link
+        // footer, always visible at the bottom: "Made by Noamb15" (X account), the GitHub link and the Ko-fi link
         let (link, footer) = (th.link, th.footer);
         egui::Panel::bottom("made-by")
             .resizable(false)
@@ -704,13 +725,14 @@ impl<C: Converter> Shell<C> {
                 let links = [
                     ("made-by-link", "Made by Noamb15  ·  @BusiNoam on X", X_URL, "Open @BusiNoam on X"),
                     ("repo-link", "GitHub: Noamb15/gta6-ps5-to-victory", REPO_URL, "Open this project on GitHub"),
+                    ("kofi-link", "Support me on Ko-fi ♥", KOFI_URL, "Support Noamb15 on Ko-fi"),
                 ];
                 let sep = "|";
                 let font = semibold(13.0);
                 let gap = ui.spacing().item_spacing.x;
                 let pad = ui.spacing().button_padding.x * 2.0;
                 let width = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), link).size().x;
-                let total = links.iter().map(|l| width(l.1) + pad).sum::<f32>() + width(sep) + 2.0 * gap;
+                let total = links.iter().map(|l| width(l.1) + pad).sum::<f32>() + (links.len() - 1) as f32 * (width(sep) + 2.0 * gap);
                 ui.horizontal(|ui| {
                     ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
                     for (k, (key, label, url, tip)) in links.iter().enumerate() {
@@ -806,6 +828,44 @@ impl<C: Converter> Shell<C> {
                     ui.label(RichText::new(t).font(black(14.5)).color(title));
                     ui.add(egui::Label::new(RichText::new(x).size(13.0).color(text)).wrap());
                 });
+        }
+
+        // choice cards
+        let options = self.look.options.clone();
+        for (k, (title, hint, choices)) in options.iter().enumerate() {
+            let picked = self.conv.option(k);
+            let mut clicked: Option<usize> = None;
+            egui::Frame::new()
+                .fill(th.card)
+                .stroke(Stroke::new(1.5, th.card_line))
+                .corner_radius(CornerRadius::same(16))
+                .inner_margin(Margin::symmetric(16, 12))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(RichText::new(*title).font(black(15.5)).color(Color32::WHITE));
+                    ui.add(egui::Label::new(RichText::new(*hint).size(13.0).color(th.hint)).wrap());
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        for (c, label) in choices.iter().enumerate() {
+                            let on = c == picked;
+                            let text = RichText::new(format!("{}  {}", if on { "●" } else { "○" }, label))
+                                .font(semibold(13.5))
+                                .color(if on { Color32::WHITE } else { th.hint });
+                            let b = egui::Button::new(text)
+                                .fill(if on { th.done_badge } else { th.field })
+                                .stroke(Stroke::new(1.5, if on { th.done_line } else { th.field_line }))
+                                .corner_radius(CornerRadius::same(9))
+                                .min_size(Vec2::new(0.0, 32.0));
+                            if ui.add_enabled(!self.busy(), b).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                clicked = Some(c);
+                            }
+                        }
+                    });
+                });
+            if let Some(c) = clicked {
+                self.conv.set_option(k, c);
+            }
         }
 
         // steps
