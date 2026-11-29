@@ -60,6 +60,33 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// Opens the file's folder in File Explorer with the file selected.
+/// Explorer needs exactly `/select,"C:\path\file.zip"`: the normal argument quoting would wrap the whole
+/// `/select,...` in quotes when the path has spaces, and Explorer then ignores it and opens Documents.
+pub fn reveal_in_explorer(path: &Path) {
+    let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let file = full.to_string_lossy().replace('/', "\\");
+    if let Some(log) = std::env::var_os("GTA6SAVE_OPEN_LOG") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
+            let _ = writeln!(f, "explorer /select,\"{}\"", file);
+        }
+    }
+    if full.is_file() {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            if std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", file)).spawn().is_ok() {
+                return;
+            }
+        }
+    }
+    // the file is gone (or Explorer can't start): open its folder instead
+    if let Some(dir) = full.parent() {
+        shell_open(&dir.to_string_lossy().replace('/', "\\"));
+    }
+}
+
 #[cfg(windows)]
 fn shell_open(url: &str) -> bool {
     use std::os::windows::ffi::OsStrExt;
@@ -175,36 +202,114 @@ pub struct Dialogs {
     pub parent: Option<Parent>,
 }
 
-/// The app window's handle, for attaching file windows and messages to it.
+/// The app window's handle, for attaching file windows and messages to it. Kept as a plain number so it can
+/// go to the thread a file window runs on.
 #[derive(Clone, Copy)]
 pub struct Parent {
-    win: raw_window_handle::RawWindowHandle,
-    disp: raw_window_handle::RawDisplayHandle,
+    hwnd: std::num::NonZeroIsize,
 }
 
 impl Parent {
     pub fn of(frame: &eframe::Frame) -> Option<Parent> {
-        use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-        Some(Parent { win: frame.window_handle().ok()?.as_raw(), disp: frame.display_handle().ok()?.as_raw() })
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        match frame.window_handle().ok()?.as_raw() {
+            RawWindowHandle::Win32(h) => Some(Parent { hwnd: h.hwnd }),
+            _ => None,
+        }
     }
 }
 
 impl raw_window_handle::HasWindowHandle for Parent {
     fn window_handle(&self) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
+        let raw = raw_window_handle::RawWindowHandle::Win32(raw_window_handle::Win32WindowHandle::new(self.hwnd));
         // Safety: the app window lives as long as the app, and dialogs only open while it runs.
-        Ok(unsafe { raw_window_handle::WindowHandle::borrow_raw(self.win) })
+        Ok(unsafe { raw_window_handle::WindowHandle::borrow_raw(raw) })
     }
 }
 
 impl raw_window_handle::HasDisplayHandle for Parent {
     fn display_handle(&self) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
-        // Safety: as above.
-        Ok(unsafe { raw_window_handle::DisplayHandle::borrow_raw(self.disp) })
+        Ok(raw_window_handle::DisplayHandle::windows())
     }
+}
+
+/// Runs `f` (a file window or message) on a fresh thread, and keeps handling this thread's window messages
+/// until it's done.
+///
+/// Why: a Windows file window lists big folders like Downloads in the background, and needs the thread it runs
+/// on to be set up just for it. The app's own main thread isn't, so in Downloads the file window could stay on
+/// "Working on it..." forever. On its own thread (rfd sets COM up there), it works like in any other program.
+/// The app window keeps working meanwhile: it stays disabled behind the file window, as with any file window.
+fn on_own_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tx, rx) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    loop {
+        match rx.try_recv() {
+            Ok(v) => {
+                let _ = worker.join();
+                return Some(v);
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                let _ = worker.join();
+                return None; // the file window failed: treat it like Cancel
+            }
+            Err(mpsc::TryRecvError::Empty) => pump_messages(),
+        }
+    }
+}
+
+/// Waits a moment for window messages and handles the ones that came (what a file window does for its owner).
+/// At most a batch at a time, so the caller can check for the answer in between.
+#[cfg(windows)]
+fn pump_messages() {
+    use windows_sys::Win32::Graphics::Gdi::ValidateRect;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, TranslateMessage, MSG, PM_REMOVE,
+        QS_ALLINPUT, WM_PAINT, WM_QUIT,
+    };
+    unsafe {
+        MsgWaitForMultipleObjects(0, std::ptr::null(), 0, 30, QS_ALLINPUT);
+        let mut msg: MSG = std::mem::zeroed();
+        let mut handled = 0;
+        while handled < 64 && PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+            handled += 1;
+            if msg.message == WM_QUIT {
+                PostQuitMessage(msg.wParam as i32); // leave it for the app's own loop
+                return;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+            if msg.message == WM_PAINT && !msg.hwnd.is_null() {
+                // The app can't draw while it waits for the file window (it's in the middle of a step), so its
+                // window would ask to be painted again and again. Mark it painted: the app redraws itself as
+                // soon as the file window closes.
+                ValidateRect(msg.hwnd, std::ptr::null());
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn pump_messages() {
+    std::thread::sleep(std::time::Duration::from_millis(30));
 }
 
 fn first_word(title: &str) -> String {
     title.split(':').next().unwrap_or(title).to_string()
+}
+
+/// A file window attached to the app window (built on the thread it runs on).
+fn file_dialog(parent: Option<Parent>, title: &str, start: &str) -> rfd::FileDialog {
+    let mut d = rfd::FileDialog::new().set_title(title);
+    if let Some(p) = &parent {
+        d = d.set_parent(p);
+    }
+    if !start.is_empty() && Path::new(start).is_dir() {
+        d = d.set_directory(start);
+    }
+    d
 }
 
 impl Dialogs {
@@ -213,53 +318,47 @@ impl Dialogs {
             t.asked.push(first_word(title));
             return (!t.open.is_empty()).then(|| t.open.remove(0)).filter(|s| !s.is_empty()).map(|s| norm(Path::new(&s)));
         }
-        let mut d = self.file_dialog().set_title(title).add_filter("Zip files", &["zip"]).add_filter("All files", &["*"]);
-        if !start.is_empty() && Path::new(start).is_dir() {
-            d = d.set_directory(start);
-        }
-        d.pick_file().map(|p| norm(&p))
+        let (parent, title, start) = (self.parent, title.to_string(), start.to_string());
+        on_own_thread(move || {
+            file_dialog(parent, &title, &start).add_filter("Zip files", &["zip"]).add_filter("All files", &["*"]).pick_file()
+        })
+        .flatten()
+        .map(|p| norm(&p))
     }
     pub fn folder(&mut self, title: &str, start: &str) -> Option<String> {
         if let Some(t) = &mut self.test {
             t.asked.push(format!("{} [folder, starts in {}]", first_word(title), Path::new(start).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or("-".into())));
             return (!t.folder.is_empty()).then(|| t.folder.remove(0)).filter(|s| !s.is_empty()).map(|s| norm(Path::new(&s)));
         }
-        let mut d = self.file_dialog().set_title(title);
-        if !start.is_empty() && Path::new(start).is_dir() {
-            d = d.set_directory(start);
-        }
-        d.pick_folder().map(|p| norm(&p))
+        let (parent, title, start) = (self.parent, title.to_string(), start.to_string());
+        on_own_thread(move || file_dialog(parent, &title, &start).pick_folder()).flatten().map(|p| norm(&p))
     }
     pub fn save_zip(&mut self, title: &str, start_dir: &str, file_name: &str) -> Option<String> {
         if let Some(t) = &mut self.test {
             t.asked.push(format!("{} [save as {}]", first_word(title), file_name));
             return (!t.save.is_empty()).then(|| t.save.remove(0)).filter(|s| !s.is_empty()).map(|s| norm(Path::new(&s)));
         }
-        let mut d = self.file_dialog().set_title(title).add_filter("Zip files", &["zip"]).set_file_name(file_name);
-        if !start_dir.is_empty() && Path::new(start_dir).is_dir() {
-            d = d.set_directory(start_dir);
-        }
-        d.save_file().map(|p| {
-            let s = norm(&p);
-            if s.to_lowercase().ends_with(".zip") { s } else { format!("{}.zip", s) }
-        })
+        let (parent, title, start, name) = (self.parent, title.to_string(), start_dir.to_string(), file_name.to_string());
+        on_own_thread(move || file_dialog(parent, &title, &start).add_filter("Zip files", &["zip"]).set_file_name(&name).save_file())
+            .flatten()
+            .map(|p| {
+                let s = norm(&p);
+                if s.to_lowercase().ends_with(".zip") { s } else { format!("{}.zip", s) }
+            })
     }
     pub fn warn(&mut self, title: &str, text: &str) {
         if let Some(t) = &mut self.test {
             t.warnings.push(text.lines().next().unwrap_or("").to_string());
             return;
         }
-        let mut m = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(title).set_description(text).set_buttons(rfd::MessageButtons::Ok);
-        if let Some(p) = &self.parent {
-            m = m.set_parent(p);
-        }
-        m.show();
-    }
-    fn file_dialog(&self) -> rfd::FileDialog {
-        match &self.parent {
-            Some(p) => rfd::FileDialog::new().set_parent(p),
-            None => rfd::FileDialog::new(),
-        }
+        let (parent, title, text) = (self.parent, title.to_string(), text.to_string());
+        on_own_thread(move || {
+            let mut m = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(&title).set_description(&text).set_buttons(rfd::MessageButtons::Ok);
+            if let Some(p) = &parent {
+                m = m.set_parent(p);
+            }
+            m.show();
+        });
     }
 }
 
@@ -448,7 +547,7 @@ impl<C: Converter> Shell<C> {
 
     fn open_folder(&self) {
         if let Some(p) = &self.out_path {
-            let _ = std::process::Command::new("explorer").arg(format!("/select,{}", p.to_string_lossy())).spawn();
+            reveal_in_explorer(p);
         }
     }
 
@@ -495,7 +594,15 @@ impl<C: Converter> Shell<C> {
             return;
         }
         if self.dialogs.test.as_ref().map(|t| t.stay_open).unwrap_or(false) {
-            return; // test: just show the window (for real mouse clicks)
+            // test: use the scripted answers once (converts if they're all there), then keep the window open
+            // for real mouse clicks
+            if !self.first_run_done {
+                self.first_run_done = true;
+                if self.conv.first_run(&mut self.dialogs) {
+                    self.start(ctx);
+                }
+            }
+            return;
         }
         match self.shot {
             Shot::Idle => {
