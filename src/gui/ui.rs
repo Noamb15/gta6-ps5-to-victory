@@ -170,6 +170,37 @@ impl TestScript {
 
 pub struct Dialogs {
     pub test: Option<TestScript>,
+    /// The app window. Every file window and message is attached to it, so it always opens in front of the
+    /// app (and the app can't cover it while it waits for an answer).
+    pub parent: Option<Parent>,
+}
+
+/// The app window's handle, for attaching file windows and messages to it.
+#[derive(Clone, Copy)]
+pub struct Parent {
+    win: raw_window_handle::RawWindowHandle,
+    disp: raw_window_handle::RawDisplayHandle,
+}
+
+impl Parent {
+    pub fn of(frame: &eframe::Frame) -> Option<Parent> {
+        use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+        Some(Parent { win: frame.window_handle().ok()?.as_raw(), disp: frame.display_handle().ok()?.as_raw() })
+    }
+}
+
+impl raw_window_handle::HasWindowHandle for Parent {
+    fn window_handle(&self) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
+        // Safety: the app window lives as long as the app, and dialogs only open while it runs.
+        Ok(unsafe { raw_window_handle::WindowHandle::borrow_raw(self.win) })
+    }
+}
+
+impl raw_window_handle::HasDisplayHandle for Parent {
+    fn display_handle(&self) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
+        // Safety: as above.
+        Ok(unsafe { raw_window_handle::DisplayHandle::borrow_raw(self.disp) })
+    }
 }
 
 fn first_word(title: &str) -> String {
@@ -182,7 +213,7 @@ impl Dialogs {
             t.asked.push(first_word(title));
             return (!t.open.is_empty()).then(|| t.open.remove(0)).filter(|s| !s.is_empty()).map(|s| norm(Path::new(&s)));
         }
-        let mut d = rfd::FileDialog::new().set_title(title).add_filter("Zip files", &["zip"]).add_filter("All files", &["*"]);
+        let mut d = self.file_dialog().set_title(title).add_filter("Zip files", &["zip"]).add_filter("All files", &["*"]);
         if !start.is_empty() && Path::new(start).is_dir() {
             d = d.set_directory(start);
         }
@@ -193,7 +224,7 @@ impl Dialogs {
             t.asked.push(format!("{} [folder, starts in {}]", first_word(title), Path::new(start).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or("-".into())));
             return (!t.folder.is_empty()).then(|| t.folder.remove(0)).filter(|s| !s.is_empty()).map(|s| norm(Path::new(&s)));
         }
-        let mut d = rfd::FileDialog::new().set_title(title);
+        let mut d = self.file_dialog().set_title(title);
         if !start.is_empty() && Path::new(start).is_dir() {
             d = d.set_directory(start);
         }
@@ -204,7 +235,7 @@ impl Dialogs {
             t.asked.push(format!("{} [save as {}]", first_word(title), file_name));
             return (!t.save.is_empty()).then(|| t.save.remove(0)).filter(|s| !s.is_empty()).map(|s| norm(Path::new(&s)));
         }
-        let mut d = rfd::FileDialog::new().set_title(title).add_filter("Zip files", &["zip"]).set_file_name(file_name);
+        let mut d = self.file_dialog().set_title(title).add_filter("Zip files", &["zip"]).set_file_name(file_name);
         if !start_dir.is_empty() && Path::new(start_dir).is_dir() {
             d = d.set_directory(start_dir);
         }
@@ -218,7 +249,17 @@ impl Dialogs {
             t.warnings.push(text.lines().next().unwrap_or("").to_string());
             return;
         }
-        rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(title).set_description(text).set_buttons(rfd::MessageButtons::Ok).show();
+        let mut m = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(title).set_description(text).set_buttons(rfd::MessageButtons::Ok);
+        if let Some(p) = &self.parent {
+            m = m.set_parent(p);
+        }
+        m.show();
+    }
+    fn file_dialog(&self) -> rfd::FileDialog {
+        match &self.parent {
+            Some(p) => rfd::FileDialog::new().set_parent(p),
+            None => rfd::FileDialog::new(),
+        }
     }
 }
 
@@ -325,7 +366,7 @@ impl<C: Converter> Shell<C> {
         let shot = if test.as_ref().and_then(|t| t.shots_dir.as_ref()).is_some() { Shot::Opened } else { Shot::Idle };
         Shell {
             conv,
-            dialogs: Dialogs { test },
+            dialogs: Dialogs { test, parent: None },
             look,
             frames: 0,
             first_run_done: false,
@@ -624,7 +665,10 @@ impl<C: Converter> Shell<C> {
                 let hs = tex.header.size_vec2();
                 let w = (ui.available_width() - 150.0).clamp(260.0, 470.0);
                 ui.add(egui::Image::new((tex.header.id(), Vec2::new(w, w * hs.y / hs.x))));
-                ui.label(RichText::new(self.look.subtitle).font(semibold(14.5)).color(th.subtitle));
+                // on a dark backing, so it stays readable over the bright parts of the art (sun, moon)
+                egui::Frame::new().fill(th.footer).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(10, 4)).show(ui, |ui| {
+                    ui.add(egui::Label::new(RichText::new(self.look.subtitle).font(semibold(14.5)).color(th.subtitle)).wrap());
+                });
             });
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 let (fill, line, text) = th.chip;
@@ -871,7 +915,10 @@ fn decode_png(bytes: &[u8]) -> Option<egui::ColorImage> {
 }
 
 impl<C: Converter> eframe::App for Shell<C> {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if self.dialogs.parent.is_none() {
+            self.dialogs.parent = Parent::of(frame);
+        }
         self.draw(ui);
     }
 }
