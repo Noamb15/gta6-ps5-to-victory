@@ -14,7 +14,8 @@
 mod ui;
 
 use gta6save::victory_to_ps5::{Console, Options, Pack};
-use gta6save::{victory, victory_to_ps5};
+use gta6save::victory::Emu;
+use gta6save::victory_to_ps5;
 use std::path::{Path, PathBuf};
 use ui::{Color32, Converter, Dialogs, Done, Job, Look, Settings, Theme};
 
@@ -23,10 +24,22 @@ const APP_NAME: &str = "GTA VI - Victory save to PS5";
 struct VictoryToPs5 {
     source: Option<String>, // None = this PC's Victory saves
     source_text: String,
+    from: Emu, // whose saves: Victory's or Mandy's (Leonida launcher)
     ps5: String,
     out: String,
     opts: Options,
     settings: Settings,
+}
+
+/// The emulator's saves folder on this PC, as (source for the conversion, text shown in step 1).
+/// Victory's is found again when converting (None); Mandy's is passed as a folder.
+fn emu_source(emu: Emu) -> (Option<String>, String) {
+    let shown = |f: &Path| f.parent().and_then(|p| p.parent()).map(ui::norm).unwrap_or_default(); // …\7952987A\saves
+    match (emu, emu.save_folder()) {
+        (Emu::Victory, Some(f)) => (None, shown(&f)),
+        (Emu::Mandy, Some(f)) => (Some(ui::norm(&f)), shown(&f)),
+        (_, None) => (None, String::new()),
+    }
 }
 
 fn opts_from(settings: &Settings) -> Options {
@@ -75,7 +88,12 @@ impl VictoryToPs5 {
                 _ if Path::new("C:\\Games").is_dir() => "C:\\Games".to_string(),
                 _ => String::new(),
             };
-            let Some(p) = d.open_zip("Step 1 of 3: choose a Victory save zip (made by the in-game F1 menu › EXPORT SAVE)", &start) else {
+            let title = if self.from == Emu::Mandy {
+                "Step 1 of 3: choose a Mandy save backup zip (Leonida launcher › Saves › Back up)"
+            } else {
+                "Step 1 of 3: choose a Victory save zip (made by the in-game F1 menu › EXPORT SAVE)"
+            };
+            let Some(p) = d.open_zip(title, &start) else {
                 return false;
             };
             if self.use_source(&p, d) {
@@ -122,8 +140,8 @@ impl Converter for VictoryToPs5 {
         Look {
             window_title: APP_NAME,
             title: "Take your Victory save back to PS5",
-            subtitle: "Puts your Victory GTA VI story saves into your own PS5 save, for a jailbroken or a normal PS5.",
-            chip: "VICTORY ➜ PS5",
+            subtitle: "Puts your Victory or Mandy GTA VI story saves into your own PS5 save, for a jailbroken or a normal PS5.",
+            chip: "VICTORY · MANDY ➜ PS5",
             banner: Some((
                 "✓  TESTED ON A REAL PS5",
                 "Imported with Garlic Save Manager on a jailbroken PS5, saves made by this app loaded and played (autosave and story slots). For a normal PS5, use garlicsaves.com. Keep a backup of your original PS5 save.",
@@ -131,7 +149,10 @@ impl Converter for VictoryToPs5 {
             )),
             go_text: "Convert to PS5",
             steps: vec![
-                ("Your Victory saves", "Found on this PC by themselves. To use a zip made by F1 › EXPORT SAVE instead, use the Choose button."),
+                (
+                    "Your saves",
+                    "Found on this PC by themselves. To use a zip instead (Victory: F1 › EXPORT SAVE; Mandy: Leonida launcher › Saves › Back up), use the Choose button.",
+                ),
                 (
                     "Your decrypted PS5 save",
                     "A fresh PPSA38500_saves_dec.zip from YOUR PS5: Garlic Save Manager › BROWSE › ⋮ next to GTA VI › Export All Decrypted. It holds your PS5 account's files. Your PS5 needs a save in each slot you bring back.",
@@ -142,6 +163,11 @@ impl Converter for VictoryToPs5 {
                 ),
             ],
             options: vec![
+                (
+                    "Your saves are in",
+                    "The emulator you played on. Both keep the same save files.",
+                    vec!["Victory", "Mandy (Leonida launcher)"],
+                ),
                 (
                     "Your PS5",
                     "Decides the steps you get for putting the saves on your PS5.",
@@ -199,12 +225,16 @@ impl Converter for VictoryToPs5 {
             Some("ps5") => {
                 self.use_ps5(path, d);
             }
-            _ => d.warn(APP_NAME, "That doesn't look like a Victory save or a decrypted PS5 save."),
+            _ => d.warn(APP_NAME, "That doesn't look like a Victory or Mandy save, or a decrypted PS5 save."),
         }
     }
     fn ready(&self) -> Option<String> {
         if self.source_text.is_empty() {
-            return Some("No Victory saves on this PC: choose a zip made by F1 › EXPORT SAVE (step 1).".into());
+            return Some(if self.from == Emu::Mandy {
+                "No Mandy saves on this PC: choose a backup zip from the Leonida launcher › Saves (step 1).".into()
+            } else {
+                "No Victory saves on this PC: choose a zip made by F1 › EXPORT SAVE (step 1).".into()
+            });
         }
         if self.ps5.is_empty() {
             return Some("Choose your decrypted PS5 save zip (step 2).".into());
@@ -220,12 +250,17 @@ impl Converter for VictoryToPs5 {
     }
     fn option(&self, i: usize) -> usize {
         match i {
-            0 => (self.opts.console == Console::Normal) as usize,
+            0 => (self.from == Emu::Mandy) as usize,
+            1 => (self.opts.console == Console::Normal) as usize,
             _ => (self.opts.pack == Pack::PerSave) as usize,
         }
     }
     fn set_option(&mut self, i: usize, choice: usize) {
         if i == 0 {
+            self.from = if choice == 1 { Emu::Mandy } else { Emu::Victory };
+            self.settings.set("from", if choice == 1 { "mandy" } else { "victory" });
+            (self.source, self.source_text) = emu_source(self.from); // that emulator's saves on this PC
+        } else if i == 1 {
             let old_name = self.opts.out_name();
             self.opts = Options::for_console(if choice == 1 { Console::Normal } else { Console::Jailbroken });
             self.settings.set("console", if choice == 1 { "normal" } else { "jailbroken" });
@@ -260,12 +295,11 @@ fn main() {
         std::process::exit(ui::headless("victory-to-ps5.log", &args[2], job));
     }
     let settings = Settings::load("settings-to-ps5.json");
-    // show Victory's own saves folder (…\victory\data\7952987A\saves), wherever Victory keeps it
-    let source_text = victory::victory_save_folder()
-        .and_then(|f| f.parent().and_then(|p| p.parent()).map(ui::norm))
-        .unwrap_or_default();
+    // show the emulator's own saves folder (…\data\7952987A\saves), wherever it keeps it
+    let from = if settings.get("from") == "mandy" { Emu::Mandy } else { Emu::Victory };
+    let (source, source_text) = emu_source(from);
     let opts = opts_from(&settings);
-    let mut app = VictoryToPs5 { source: None, source_text, ps5: String::new(), out: String::new(), opts, settings };
+    let mut app = VictoryToPs5 { source, source_text, from, ps5: String::new(), out: String::new(), opts, settings };
     if let Some(p) = args.first().filter(|p| Path::new(p).is_file()) {
         // a zip was dropped onto the .exe
         match victory_to_ps5::zip_kind(Path::new(p)) {

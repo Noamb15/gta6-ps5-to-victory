@@ -55,6 +55,67 @@ pub fn build_header_file(f0: &[u8]) -> Vec<u8> {
     f1
 }
 
+/// The PC emulators this tool works with. Both keep GTA VI's saves in the same Xbox layout
+/// (<data>\7952987A\saves\<user>\<scid>\<Name>~<FNV-1a 64>\v<N>\{0, 1, manifest}) with the same files.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Emu {
+    /// VIctory: imports a zip with F1 > IMPORT SAVE (paths start with "saves/")
+    Victory,
+    /// Mandy (Leonida launcher): Saves > Restore takes a zip whose paths start at the user folder
+    Mandy,
+}
+
+impl Emu {
+    pub fn name(self) -> &'static str {
+        match self {
+            Emu::Victory => "Victory",
+            Emu::Mandy => "Mandy",
+        }
+    }
+    /// The emulator's GTA VI save folder on this PC (…\saves\<user>\<scid>), or None.
+    pub fn save_folder(self) -> Option<PathBuf> {
+        match self {
+            Emu::Victory => victory_save_folder(),
+            Emu::Mandy => mandy_save_folder(),
+        }
+    }
+}
+
+/// Mandy's GTA VI save folder on this PC, or None. A set LEONIDA_DATA_DIR (its "<data>\data") wins over the
+/// default %LOCALAPPDATA%\Leonida\d3d12\data, like in Mandy's runtime.
+pub fn mandy_save_folder() -> Option<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let base = if let Some(d) = env("LEONIDA_DATA_DIR") {
+        d
+    } else if let Some(l) = env("LOCALAPPDATA") {
+        l.join("Leonida").join("d3d12").join("data")
+    } else {
+        return None;
+    };
+    let folder = base.join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID);
+    folder.is_dir().then_some(folder)
+}
+
+/// The container folder (…\saves\<user>\<scid>) inside a chosen folder: the folder itself, or its saves
+/// folder somewhere below (Victory's or Mandy's data folder, a "saves" folder, an unzipped export...).
+pub fn find_save_folder(dir: &Path) -> Option<PathBuf> {
+    let has_containers = |d: &Path| {
+        std::fs::read_dir(d)
+            .map(|rd| rd.flatten().any(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false) && e.file_name().to_string_lossy().contains('~')))
+            .unwrap_or(false)
+    };
+    let tail = |d: &Path| d.join(VICTORY_USER).join(VICTORY_SCID);
+    [
+        dir.to_path_buf(),
+        tail(dir),
+        tail(&dir.join("saves")),
+        tail(&dir.join(TITLE_ID).join("saves")),
+        tail(&dir.join("data").join(TITLE_ID).join("saves")),
+    ]
+    .into_iter()
+    .find(|d| d.is_dir() && has_containers(d))
+}
+
 /// Victory's GTA VI save folder on this PC, or None. A set VICTORY_DATA_DIR or VICTORY_HOME wins over
 /// the default %LOCALAPPDATA%\victory, like in Victory itself.
 pub fn victory_save_folder() -> Option<PathBuf> {
@@ -128,8 +189,14 @@ pub fn read_container_with(folder: &Path, slot: &str, tries: usize, wait: std::t
 /// profile ('Player') and any other non-story container are carried over unchanged.
 /// Reading them also proves that Victory still uses the slot layout this tool writes.
 pub fn read_victory_profile(log: Log) -> Result<Vec<Container>> {
-    let Some(folder) = victory_save_folder() else {
-        log("No Victory saves found on this PC: the game makes a new profile after the import.");
+    read_profile(Emu::Victory, log)
+}
+
+/// The profile of the emulator the saves go to (see read_victory_profile).
+pub fn read_profile(emu: Emu, log: Log) -> Result<Vec<Container>> {
+    let who = emu.name();
+    let Some(folder) = emu.save_folder() else {
+        log(&format!("No {} saves found on this PC: the game makes a new profile after the import.", who));
         return Ok(Vec::new());
     };
     let mut slots: Vec<String> = std::fs::read_dir(&folder)?
@@ -160,25 +227,27 @@ pub fn read_victory_profile(log: Log) -> Result<Vec<Container>> {
     }
     if !bad.is_empty() && good == 0 {
         return Err(Error::user(format!(
-            "Victory's saves use a layout this tool does not know ({}).\nStopping so nothing gets broken. Please open an issue on GitHub.",
+            "{}'s saves use a layout this tool does not know ({}).\nStopping so nothing gets broken. Please open an issue on GitHub.",
+            who,
             bad.join(", ")
         )));
     }
     let lost: Vec<String> = bad.iter().filter(|s| !s.starts_with("SARC")).map(|s| s.split('~').next().unwrap().to_string()).collect();
     if !lost.is_empty() {
         return Err(Error::user(format!(
-            "Could not read your Victory profile ({}) cleanly.\nIf the game is saving right now, wait a few seconds and try again.\nStopping so your profile isn't lost. If it keeps happening, please open an issue on GitHub.",
+            "Could not read your {} profile ({}) cleanly.\nIf the game is saving right now, wait a few seconds and try again.\nStopping so your profile isn't lost. If it keeps happening, please open an issue on GitHub.",
+            who,
             lost.join(", ")
         )));
     }
     for s in &bad {
-        log(&format!("note: your old Victory save {} looks damaged; it is replaced by the import anyway.", s.split('~').next().unwrap()));
+        log(&format!("note: your old {} save {} looks damaged; it is replaced by the import anyway.", who, s.split('~').next().unwrap()));
     }
     if keep.is_empty() {
-        log("No Victory profile found on this PC: the game makes a new one after the import.");
+        log(&format!("No {} profile found on this PC: the game makes a new one after the import.", who));
     } else {
         let list: Vec<String> = keep.iter().map(|(s, v, _)| format!("{} ({})", s.split('~').next().unwrap(), v)).collect();
-        log(&format!("Keeping your Victory profile: {}", list.join(", ")));
+        log(&format!("Keeping your {} profile: {}", who, list.join(", ")));
     }
     Ok(keep)
 }

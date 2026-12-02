@@ -1,8 +1,8 @@
 ![GTA VI save converter: PS5 ⇄ Victory](docs/images/banner.png)
 
-# GTA 6 save converter: PS5 ⇄ PC (Victory)
+# GTA 6 save converter: PS5 ⇄ PC (Victory, Mandy)
 
-Play your **PS5 GTA VI story progress** on PC in **Victory** (the Xbox Series build), **and take it back to your PS5** afterwards.
+Play your **PS5 GTA VI story progress** on PC in **Victory** or **Mandy** (both run the Xbox Series build), **and take it back to your PS5** afterwards.
 In other words: a **GTA 6 save transfer from PS5 to PC and from PC back to PS5**, for your story saves and your autosave.
 Works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
 
@@ -12,9 +12,11 @@ Works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.
 |---|---|
 | **PS5 ➜ Victory** | [⬇ PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe), see [below](#ps5--victory-the-app) |
 | **Victory ➜ PS5** | [⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe), see [Victory ➜ PS5](#victory--ps5-take-your-save-back) |
+| **PS5 ⇄ Mandy** | the same two apps: pick **Mandy** at the top, see [Mandy (Leonida launcher)](#mandy-leonida-launcher) |
 
 You give it **only your decrypted PS5 save**. It makes the whole `.zip` for Victory's **IMPORT SAVE** (in-game **F1** menu).
-Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and other VIctory builds with save import/export.
+Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and other VIctory builds with save import/export,
+and for [Mandy](https://github.com/ProjectLeonida/mandy) (the Leonida launcher's **Saves › Restore**).
 
 > Tested and working: real PS5 story saves were converted and loaded in Victory with game build 1.0.2.1.
 > Also tested with: only the autosave, a single save, 13 saves, only PS5 backup copies, damaged saves, the Garlic zip as-is,
@@ -25,7 +27,7 @@ Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and 
 
 ## What you need
 
-1. **Victory** with GTA VI working.
+1. **Victory** or **Mandy** with GTA VI working.
 2. **Your PS5 save, decrypted** with **Garlic Save Manager**: the `PPSA38500_saves_dec.zip` it gives you.
    No need to unzip it. See [Get your decrypted PS5 save](#get-your-decrypted-ps5-save) for how to get it and how it should look.
 3. Internet access the first time you run it (see [Credits](#credits)).
@@ -80,7 +82,8 @@ and needs a save in every slot you bring back (see [below](#victory--ps5-take-yo
 
 **[⬇ Download PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe)** (from the [Releases](https://github.com/Noamb15/gta6-ps5-to-victory/releases) page)
 
-**1. Open the app.** It asks you 2 things, one after the other:
+**1. Open the app.** At the top, **Play it on** is **Victory** (for Mandy, pick **Mandy** and see [Mandy (Leonida launcher)](#mandy-leonida-launcher)).
+   It asks you 2 things, one after the other:
    - **Your decrypted PS5 save zip** (from Garlic Save Manager)
    - **Where to save:** choose your game's **`Saves`** folder (next to `game_scarlett_master.exe`).
      Choosing the game folder itself works too. Next time, this window opens in the same folder, so it's one click.
@@ -113,9 +116,11 @@ and needs a save in every slot you bring back (see [below](#victory--ps5-take-yo
 Or give it everything at once:
 
 ```
-gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip]
-gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save]
+gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip] [--mandy]
+gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save] [--mandy]
 ```
+
+`--mandy` makes the zip for Mandy, or reads this PC's Mandy saves. Double-clicking `gta6save.exe` lets you pick all four directions.
 
 ## What's in the import zip
 
@@ -246,6 +251,36 @@ for **your PS5 account ID**, so you don't need a jailbroken PS5.
 
 **4. Put them on your PS5** the way garlicsaves.com shows, start the game and load your save.
 
+## Mandy (Leonida launcher)
+
+[Mandy](https://github.com/ProjectLeonida/mandy) keeps GTA VI's saves **exactly like Victory** (same folders, same files), so both apps work with it.
+Just pick **Mandy** at the top of the app.
+
+> **Tested:** PS5 saves converted with these apps were restored in Mandy and loaded in the game, with the right names and progress.
+> A Mandy save converted to PS5 and back gives back **every file byte for byte**.
+
+### PS5 ➜ Mandy
+
+1. Open **PS5-save-to-Victory.exe** and pick **Mandy (Leonida launcher › Saves › Restore)** under **Play it on**.
+2. Choose your decrypted PS5 save zip and **any folder** to save in (for example Downloads). You get **`PS5 save for Mandy restore.zip`**.
+3. **Close the game.** In the **Leonida launcher**, open **Saves**, press **Restore …**, and pick that zip.
+4. Start the game and load your save.
+
+![PS5 to Mandy done](docs/images/ps5-to-mandy-done.png)
+
+- **Mandy backs up your current saves first** (a `…-before-restore.zip` in its backups folder), so you can go back.
+- It only replaces the saves in the zip: **your Mandy profile and settings stay**, and so does any slot the PS5 save doesn't have.
+- The zip keeps **Mandy's own profile** (Player), the same way the Victory zip keeps Victory's.
+
+### Mandy ➜ PS5
+
+1. Open **Victory-save-to-PS5.exe** and pick **Mandy (Leonida launcher)** under **Your saves are in**.
+   Step 1 then shows Mandy's saves folder (`%LOCALAPPDATA%\Leonida\d3d12\data\7952987A\saves`), found by itself.
+   You can also **Choose…** a backup zip from the launcher's **Saves › Back up**.
+2. The rest is the same as [Victory ➜ PS5](#victory--ps5-take-your-save-back): your PS5 template, your PS5 type, and where to save.
+
+![Mandy to PS5](docs/images/mandy-to-ps5.png)
+
 ## Troubleshooting
 
 | Message | What to do |
@@ -310,6 +345,7 @@ This was only possible thanks to:
 - **[Marvisak](https://github.com/Marvisak)**: [VIctory](https://github.com/Marvisak/VIctory), the Xbox Series compatibility layer itself, and
   **[readmet3xt-lab](https://github.com/readmet3xt-lab)**: [foxhound](https://github.com/readmet3xt-lab/foxhound), plus everyone else credited in their READMEs.
 - **Garlic Save Manager**: for decrypting PS5 saves.
+- **[ProjectLeonida](https://github.com/ProjectLeonida)**: [Mandy](https://github.com/ProjectLeonida/mandy), whose save notes and launcher (Saves › Back up / Restore) the Mandy support follows.
 - **[egui / eframe](https://github.com/emilk/egui)** (app windows), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `ureq`, `flate2` and `chrono`, all MIT / Apache-2.0.
 - Built by [Noamb15](https://github.com/Noamb15) with help from Claude (Anthropic).
 

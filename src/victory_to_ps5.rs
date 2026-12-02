@@ -189,40 +189,64 @@ pub fn zip_kind(path: &Path) -> Option<&'static str> {
     };
     if names.iter().any(|n| n.contains("sdimg_")) {
         Some("ps5")
-    } else if names.iter().any(|n| n.starts_with("saves/") || n.contains("/saves/")) {
+    } else if names.iter().any(|n| n.starts_with("saves/") || n.contains("/saves/") || is_container_file(n)) {
         Some("victory")
     } else {
         None
     }
 }
 
-/// {slot: (description, Xbox save bytes)} from this PC's Victory saves (source None) or a Victory export
-/// zip / save folder.
-pub fn read_victory_saves(source: Option<&Path>, log: Log) -> Result<BTreeMap<String, (String, Vec<u8>)>> {
-    let mut found: BTreeMap<String, (String, Vec<u8>)> = BTreeMap::new();
-    match source {
-        None => {
-            let folder = victory::victory_save_folder().ok_or_else(|| {
-                Error::user("No Victory saves found on this PC.\nStart the game in Victory and save, or choose a zip from F1 > EXPORT SAVE.")
-            })?;
-            log(&format!("Reading this PC's Victory saves: {}", folder.to_string_lossy()));
-            let mut slots: Vec<String> = std::fs::read_dir(&folder)?.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
-            slots.sort();
-            for slot in slots {
-                if !slot.starts_with("SARC") || !slot.contains('~') {
-                    continue;
-                }
-                let name = slot.split('~').next().unwrap().to_string();
-                match victory::read_container(&folder, &slot) {
-                    None => log(&format!("  note: {} could not be read cleanly (is the game saving right now?), skipped", name)),
-                    Some((ver, files)) => {
-                        found.insert(name.clone(), (format!("{}/{}", name, ver), files["0"].clone()));
-                    }
-                }
+/// "<...>/SARC0000~<hash>/v<N>/0": a story save's data file in Victory's / Mandy's layout.
+fn is_container_file(n: &str) -> bool {
+    let parts: Vec<&str> = n.split('/').collect();
+    parts.len() >= 3
+        && parts[parts.len() - 1] == "0"
+        && parts[parts.len() - 2].strip_prefix('v').map(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).unwrap_or(false)
+        && parts[parts.len() - 3].contains('~')
+}
+
+/// The story saves in an emulator's save folder (…\saves\<user>\<scid>): the newest complete version of each.
+fn read_save_folder(folder: &Path, found: &mut BTreeMap<String, (String, Vec<u8>)>, log: Log) -> Result<()> {
+    let mut slots: Vec<String> = std::fs::read_dir(folder)?.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    slots.sort();
+    for slot in slots {
+        if !slot.starts_with("SARC") || !slot.contains('~') {
+            continue;
+        }
+        let name = slot.split('~').next().unwrap().to_string();
+        match victory::read_container(folder, &slot) {
+            None => log(&format!("  note: {} could not be read cleanly (is the game saving right now?), skipped", name)),
+            Some((ver, files)) => {
+                found.insert(name.clone(), (format!("{}/{}", name, ver), files["0"].clone()));
             }
         }
-        Some(src) => {
-            log(&format!("Reading Victory saves: {}", src.to_string_lossy()));
+    }
+    Ok(())
+}
+
+/// {slot: (description, Xbox save bytes)} from this PC's Victory saves (source None), or from a Victory
+/// export zip, a Mandy backup zip, or a save folder of either emulator.
+pub fn read_victory_saves(source: Option<&Path>, log: Log) -> Result<BTreeMap<String, (String, Vec<u8>)>> {
+    let mut found: BTreeMap<String, (String, Vec<u8>)> = BTreeMap::new();
+    let folder = match source {
+        None => Some(victory::victory_save_folder().ok_or_else(|| {
+            Error::user("No Victory saves found on this PC.\nStart the game in Victory and save, or choose a zip from F1 > EXPORT SAVE.")
+        })?),
+        Some(src) if src.is_dir() => victory::find_save_folder(src),
+        Some(_) => None,
+    };
+    match (source, folder) {
+        (None, Some(folder)) => {
+            log(&format!("Reading this PC's Victory saves: {}", folder.to_string_lossy()));
+            read_save_folder(&folder, &mut found, log)?;
+        }
+        (Some(_), Some(folder)) => {
+            log(&format!("Reading the saves in: {}", folder.to_string_lossy()));
+            read_save_folder(&folder, &mut found, log)?;
+        }
+        (None, None) => unreachable!(),
+        (Some(src), None) => {
+            log(&format!("Reading saves: {}", src.to_string_lossy()));
             let mut best: BTreeMap<String, (u64, String, Vec<u8>)> = BTreeMap::new();
             for (name, data) in files::iter_files(src)? {
                 let norm = name.replace('\\', "/");
@@ -534,7 +558,7 @@ pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, opts: Opti
         let is_bu = |f: &&str| f.rsplit('/').next().unwrap_or("").starts_with("sdimg_sce_bu_");
         let folder = folders.iter().find(|f| !is_bu(f)).or(folders.first()).copied().unwrap_or("").to_string();
         import.push((slot.clone(), folder, hdr.title.clone()));
-        log(&format!("  {}  {}  {}  OK  (from Victory {})", slot, when(hdr.timestamp), pad(&hdr.title, 32), desc));
+        log(&format!("  {}  {}  {}  OK  (from {})", slot, when(hdr.timestamp), pad(&hdr.title, 32), desc));
         done += 1;
     }
     if done == 0 {

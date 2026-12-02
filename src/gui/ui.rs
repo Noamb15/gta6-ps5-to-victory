@@ -792,7 +792,7 @@ impl<C: Converter> Shell<C> {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 let hs = tex.header.size_vec2();
-                let w = (ui.available_width() - 150.0).clamp(260.0, 470.0);
+                let w = (ui.available_width() - 235.0).clamp(260.0, 600.0); // leave room for the chip on the right
                 ui.add(egui::Image::new((tex.header.id(), Vec2::new(w, w * hs.y / hs.x))));
                 // on a dark backing, so it stays readable over the bright parts of the art (sun, moon)
                 egui::Frame::new().fill(th.footer).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(10, 4)).show(ui, |ui| {

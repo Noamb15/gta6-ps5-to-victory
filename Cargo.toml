@@ -1,6 +1,6 @@
 [package]
 name = "gta6save"
-version = "2.1.3"
+version = "2.2.0"
 edition = "2024"
 description = "Convert GTA VI saves both ways between PS5 and Victory (the Xbox Series build on PC)."
 license = "MIT"

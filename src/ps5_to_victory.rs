@@ -7,7 +7,7 @@
 use crate::asav::{self, HDR};
 use crate::files::{self, free_name};
 use crate::params::{self, Params};
-use crate::victory::{self, build_header_file, build_manifest, slot_folder, Container};
+use crate::victory::{self, build_header_file, build_manifest, slot_folder, Container, Emu};
 use crate::{Error, Log, Result};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,22 @@ use std::path::{Path, PathBuf};
 pub const OUT_NAME: &str = "PS5 save for Victory import.zip";
 
 pub const NEXT_STEPS: &str = "Next: make sure this zip is in the Saves folder next to your game (where Victory puts its\nexport zips). In the game press F1 > IMPORT SAVE, pick it, and restart the game.";
+pub const OUT_NAME_MANDY: &str = "PS5 save for Mandy restore.zip";
+pub const NEXT_STEPS_MANDY: &str = "Next: close the game. In the Leonida launcher open Saves, press Restore ..., and pick this zip.\nMandy backs up your current saves first. Then start the game and load your save.";
+
+/// The zip name and the next steps for each emulator.
+pub fn out_name(emu: Emu) -> &'static str {
+    match emu {
+        Emu::Victory => OUT_NAME,
+        Emu::Mandy => OUT_NAME_MANDY,
+    }
+}
+pub fn next_steps(emu: Emu) -> &'static str {
+    match emu {
+        Emu::Victory => NEXT_STEPS,
+        Emu::Mandy => NEXT_STEPS_MANDY,
+    }
+}
 
 /// Every PS5 story save, wherever it is: {slot: [(label, raw), ...]} with the best copy first, and notes
 /// about files that look like GTA VI saves but can't be used.
@@ -116,9 +132,14 @@ pub fn read_ps5_saves(path: &Path) -> Result<(BTreeMap<String, Vec<(String, Vec<
     Ok((out, notes))
 }
 
-/// The zip Victory's F1 > IMPORT SAVE reads. No 'storage' folder, so Victory keeps the player's own.
-pub fn write_import_zip(out: &Path, slots: &[(String, Vec<u8>)], keep: &[Container]) -> Result<()> {
-    let root = victory::zip_root();
+/// The zip Victory's F1 > IMPORT SAVE reads (no 'storage' folder, so Victory keeps the player's own), or
+/// for Mandy the zip its launcher's Saves > Restore reads: the same files, with paths starting at the user
+/// folder ("<user>/<scid>/<container>/v<N>/<file>") and no folder entries, as Mandy's restore checks.
+pub fn write_import_zip(out: &Path, slots: &[(String, Vec<u8>)], keep: &[Container], emu: Emu) -> Result<()> {
+    let root = match emu {
+        Emu::Victory => victory::zip_root(),
+        Emu::Mandy => format!("{}/{}/", victory::VICTORY_USER, victory::VICTORY_SCID),
+    };
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     for (slot, ver, data) in keep {
         for (fname, bytes) in data {
@@ -142,8 +163,10 @@ pub fn write_import_zip(out: &Path, slots: &[(String, Vec<u8>)], keep: &[Contain
     dirs.dedup();
     let when = files::zip_now();
     let mut entries: Vec<(String, bool, zip::CompressionMethod, zip::DateTime, &[u8])> = Vec::new();
-    for d in &dirs {
-        entries.push((d.clone(), true, zip::CompressionMethod::Stored, when, &[]));
+    if emu == Emu::Victory {
+        for d in &dirs {
+            entries.push((d.clone(), true, zip::CompressionMethod::Stored, when, &[]));
+        }
     }
     for (p, data) in &files {
         entries.push((p.clone(), false, zip::CompressionMethod::Deflated, when, data.as_slice()));
@@ -152,7 +175,7 @@ pub fn write_import_zip(out: &Path, slots: &[(String, Vec<u8>)], keep: &[Contain
 }
 
 /// target: a folder (the game's Saves folder, or the game folder itself) or a .zip file name.
-pub fn output_path(target: &Path) -> Result<PathBuf> {
+pub fn output_path(target: &Path, emu: Emu) -> Result<PathBuf> {
     if target.to_string_lossy().to_lowercase().ends_with(".zip") {
         return Ok(target.to_path_buf());
     }
@@ -161,7 +184,7 @@ pub fn output_path(target: &Path) -> Result<PathBuf> {
         t = t.join("Saves"); // the game folder was chosen: use its Saves folder
     }
     std::fs::create_dir_all(&t)?;
-    Ok(free_name(&t.join(OUT_NAME)))
+    Ok(free_name(&t.join(out_name(emu))))
 }
 
 pub struct Outcome {
@@ -179,8 +202,8 @@ pub(crate) fn pad(s: &str, w: usize) -> String {
     format!("{:<w$}", s, w = w)
 }
 
-/// The whole conversion. target: where to save (a folder, or a .zip name).
-pub fn run(ps5_path: &Path, target: &Path, log: Log) -> Result<Outcome> {
+/// The whole conversion. target: where to save (a folder, or a .zip name); emu: Victory or Mandy.
+pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome> {
     let p: Params = params::load(log)?;
     log(&format!("Reading PS5 save: {}", ps5_path.to_string_lossy()));
     let (ps5, notes) = read_ps5_saves(ps5_path)?;
@@ -218,11 +241,14 @@ pub fn run(ps5_path: &Path, target: &Path, log: Log) -> Result<Outcome> {
         log("\nNote: if a save was skipped but works on your PS5, please open an issue on GitHub.");
     }
     log("");
-    let keep = victory::read_victory_profile(log)?;
-    let out = output_path(target)?;
-    write_import_zip(&out, &slots, &keep)?;
+    let keep = victory::read_profile(emu, log)?;
+    let out = output_path(target, emu)?;
+    write_import_zip(&out, &slots, &keep, emu)?;
     let extra = if skipped.is_empty() { String::new() } else { format!(", {} skipped: {}", skipped.len(), skipped.join(", ")) };
     log(&format!("\n{} save(s) converted{}.", slots.len(), extra));
-    log(&format!("\nDone! Your import file is:\n  {}\n", out.to_string_lossy()));
+    match emu {
+        Emu::Victory => log(&format!("\nDone! Your import file is:\n  {}\n", out.to_string_lossy())),
+        Emu::Mandy => log(&format!("\nDone! Your file for Mandy's Saves > Restore is:\n  {}\n", out.to_string_lossy())),
+    }
     Ok(Outcome { zip: out, converted: slots.len(), skipped })
 }
