@@ -13,6 +13,7 @@ Works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.
 | **PS5 ➜ Victory** | [⬇ PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe), see [below](#ps5--victory-the-app) |
 | **Victory ➜ PS5** | [⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe), see [Victory ➜ PS5](#victory--ps5-take-your-save-back) |
 | **PS5 ⇄ Mandy** | the same two apps: pick **Mandy** at the top, see [Mandy (Leonida launcher)](#mandy-leonida-launcher) |
+| **Victory ⇄ Mandy** | a separate app that works both ways: [Victory to Mandy](https://github.com/Noamb15/gta6-victory-to-mandy) |
 
 You give it **only your decrypted PS5 save**. It makes the whole `.zip` for Victory's **IMPORT SAVE** (in-game **F1** menu).
 Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and other VIctory builds with save import/export,
@@ -255,6 +256,8 @@ for **your PS5 account ID**, so you don't need a jailbroken PS5.
 
 [Mandy](https://github.com/ProjectLeonida/mandy) keeps GTA VI's saves **exactly like Victory** (same folders, same files), so both apps work with it.
 Just pick **Mandy** at the top of the app.
+
+To move saves between **Victory and Mandy** (no PS5), use [**Victory to Mandy**](https://github.com/Noamb15/gta6-victory-to-mandy): it works both ways, Victory ➜ Mandy and Mandy ➜ Victory.
 
 > **Tested:** PS5 saves converted with these apps were restored in Mandy and loaded in the game, with the right names and progress.
 > A Mandy save converted to PS5 and back gives back **every file byte for byte**.
