@@ -40,20 +40,23 @@ pub fn next_steps(emu: Emu) -> &'static str {
 /// The encrypted save inside a "SLAYER1" file (chives.dat), if it is one:
 /// "SLAYER1\0", u32 version, then entries of (u32 name length, name, u64 size, data).
 pub fn unwrap_slayer(data: &[u8]) -> Option<Vec<u8>> {
+    slayer_asav(data).map(|(_, body)| body.to_vec())
+}
+
+pub(crate) fn slayer_asav(data: &[u8]) -> Option<(&[u8], &[u8])> {
     if !data.starts_with(b"SLAYER1\0") {
         return None;
     }
-    let mut at = 12usize; // magic (8) + version (4)
-    while at + 4 <= data.len() {
-        let name_len = u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?) as usize;
-        at += 4 + name_len;
-        let size = u64::from_le_bytes(data.get(at..at + 8)?.try_into().ok()?) as usize;
-        at += 8;
-        let body = data.get(at..at.checked_add(size)?)?;
+    let mut remaining = data.get(12..)?; // magic (8) + version (4)
+    while !remaining.is_empty() {
+        let (name_len, rest) = remaining.split_first_chunk::<4>()?;
+        let (name, rest) = rest.split_at_checked(u32::from_le_bytes(*name_len) as usize)?;
+        let (size, rest) = rest.split_first_chunk::<8>()?;
+        let (body, next) = rest.split_at_checked(usize::try_from(u64::from_le_bytes(*size)).ok()?)?;
         if body.starts_with(b"ASAV") {
-            return Some(body.to_vec());
+            return Some((name, body));
         }
-        at += size;
+        remaining = next;
     }
     None
 }

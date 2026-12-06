@@ -214,6 +214,7 @@ What's in each save folder, compared with your PS5 save:
 | The story save (`SARC0000`, …) or the autosave (`memory.dat`) | your Victory save |
 | What the PS5 load menu shows (`SUBTITLE` and `SAVEDATA_LIST_PARAM` in `param.sfo`) | set from your Victory save, so the menu shows its mission and progress, e.g. "Building a Life (17%)" |
 | Everything else in the folder (account files, `chives.json`, icon) | the same as in your PS5 save, byte for byte |
+| GarlicTransfer's `chives.dat` next to a decoded save | read as a template for the game save and left out of the converted ZIP |
 
 - **A PS5 slot with no Victory save** (for example your PS5 has `SARC0003` but Victory doesn't) isn't in the zip, so it stays as it is on your PS5.
 - **A Victory save with no PS5 slot yet** is skipped, and the app tells you which one. Make a save in that slot on your PS5 (or let it autosave), decrypt it again, and run the app again.

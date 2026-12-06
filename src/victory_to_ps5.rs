@@ -5,12 +5,12 @@
 //! make. It writes a zip with only the save folders Garlic Save Manager's IMPORT needs: one per story save
 //! (the PS5's main copy, not its sce_bu_ backup copy), plus "HOW TO IMPORT INTO GARLIC.txt".
 //! Per story save it changes: the save file (SARCnnnn, or memory.dat for the autosave) and what the PS5
-//! load menu shows (SUBTITLE and SAVEDATA_LIST_PARAM in sce_sys/param.sfo). Nothing else.
+//! load menu shows (SUBTITLE and SAVEDATA_LIST_PARAM in sce_sys/param.sfo).
 
 use crate::asav::{self, HDR};
 use crate::files::{self, free_name};
 use crate::params;
-use crate::ps5_to_victory::pad;
+use crate::ps5_to_victory::{pad, slayer_asav};
 use crate::victory;
 use crate::{Error, Log, Result};
 use std::collections::{BTreeMap, HashSet};
@@ -304,7 +304,7 @@ pub fn read_template(path: &Path) -> Result<Vec<Entry>> {
         let base = if holds_sdimg { path.parent().unwrap_or(path).to_path_buf() } else { path.to_path_buf() };
         let mut out = Vec::new();
         collect(path, &base, &mut out)?;
-        return Ok(out);
+        return Ok(restore_wrapped_saves(out));
     }
     let data = std::fs::read(path)?;
     if !files::is_zip(&data) {
@@ -320,7 +320,47 @@ pub fn read_template(path: &Path) -> Result<Vec<Entry>> {
     } else {
         entries
     };
-    Ok(src.into_iter().map(|e| Entry { name: e.name, is_dir: e.is_dir, method: e.method, modified: e.modified, data: e.data }).collect())
+    Ok(restore_wrapped_saves(src.into_iter().map(|e| Entry { name: e.name, is_dir: e.is_dir, method: e.method, modified: e.modified, data: e.data }).collect()))
+}
+
+/// GarlicTransfer can export a decoded JSAV beside the original game file in chives.dat.
+/// Restore the game file in the in-memory template so the normal ASAV replacement path applies.
+fn restore_wrapped_saves(mut entries: Vec<Entry>) -> Vec<Entry> {
+    let mut originals = BTreeMap::new();
+    for entry in &entries {
+        let Some((folder, "chives.dat")) = entry.name.rsplit_once('/') else { continue };
+        let Some((name, body)) = slayer_asav(&entry.data) else { continue };
+        let Ok(header) = asav::parse_header(body) else { continue };
+        if header.version != 1 || !header.checksum_ok || !header.slot.starts_with("SARC") {
+            continue;
+        }
+        let expected = if header.slot == AUTOSAVE { "memory.dat" } else { &header.slot };
+        if name == expected.as_bytes() {
+            originals.entry(format!("{folder}/{expected}")).or_insert((&entry.name, body));
+        }
+    }
+
+    let replacements: Vec<_> = entries.iter().enumerate().filter_map(|(index, entry)| {
+        let (sidecar, body) = originals.get(&entry.name)?;
+        entry.data.starts_with(b"JSAV").then(|| (index, (*sidecar).clone(), body.to_vec()))
+    }).collect();
+    let mut consumed = HashSet::new();
+    for (index, sidecar, body) in replacements {
+        entries[index].data = body;
+        consumed.insert(sidecar);
+    }
+    // The converted ASAV goes at its actual game path. Leave the old export sidecar out.
+    entries.retain(|entry| !consumed.contains(&entry.name));
+    entries
+}
+
+fn flat_template_title(entries: &[Entry], folder: &str) -> Option<String> {
+    let name = format!("{folder}/chives.json");
+    let metadata = entries.iter().find(|entry| entry.name == name)?;
+    let metadata: serde_json::Value = serde_json::from_slice(&metadata.data).ok()?;
+    let title = metadata.get("title_id")?.as_str()?;
+    let number = title.strip_prefix("PPSA")?;
+    (number.len() == 5 && number.bytes().all(|b| b.is_ascii_digit())).then(|| title.to_owned())
 }
 
 fn collect(dir: &Path, base: &Path, out: &mut Vec<Entry>) -> Result<()> {
@@ -575,7 +615,8 @@ pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, opts: Opti
     let top_in = parent(import.first().map(|x| x.1.as_str()).unwrap_or("")).to_string();
     let top = match top_in.rsplit('/').next() {
         Some(t) if !t.is_empty() => t.to_string(),
-        _ => "PPSA38500".to_string(),
+        _ => import.first().and_then(|(_, folder, _)| flat_template_title(&entries, folder))
+            .unwrap_or_else(|| "PPSA38500".to_string()),
     };
     let inner = |name: &str| -> String {
         if top_in.is_empty() { name.to_string() } else { name.strip_prefix(&format!("{}/", top_in)).unwrap_or(name).to_string() }
@@ -651,4 +692,72 @@ pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, opts: Opti
     }
     log("");
     Ok(Outcome { zip: result, converted: done, skipped })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(name: &str, data: Vec<u8>) -> Entry {
+        Entry { name: name.into(), is_dir: false, method: zip::CompressionMethod::Stored, modified: None, data }
+    }
+
+    fn asav(slot: &str, len: usize) -> Vec<u8> {
+        let mut data = vec![0; len];
+        data[..4].copy_from_slice(b"ASAV");
+        asav::put_u32(&mut data, 4, 1);
+        asav::put_u32(&mut data, 0x14, HDR as u32);
+        data[0x128..0x128 + slot.len()].copy_from_slice(slot.as_bytes());
+        let checksum = asav::header_checksum(&data);
+        asav::put_u32(&mut data, 0x160, checksum);
+        data
+    }
+
+    fn wrapped(name: &str, data: &[u8]) -> Vec<u8> {
+        let mut wrapper = b"SLAYER1\0".to_vec();
+        wrapper.extend(1u32.to_le_bytes());
+        wrapper.extend((name.len() as u32).to_le_bytes());
+        wrapper.extend(name.as_bytes());
+        wrapper.extend((data.len() as u64).to_le_bytes());
+        wrapper.extend(data);
+        wrapper
+    }
+
+    #[test]
+    fn discovers_wrapped_story_and_autosave_alongside_raw_save() {
+        let story = asav("SARC0000", HDR);
+        let auto = asav(AUTOSAVE, 2 * 1024 * 1024);
+        let raw = asav("SARC0001", HDR);
+        let entries = restore_wrapped_saves(vec![
+            entry("sdimg_SAVEDATASARC0000/chives.dat", wrapped("SARC0000", &story)),
+            entry("sdimg_SAVEDATASARC0000/SARC0000", b"JSAV".to_vec()),
+            entry("sdimg_sce_sdmemory/memory.dat", b"JSAV".to_vec()),
+            entry("sdimg_sce_sdmemory/chives.dat", wrapped("memory.dat", &auto)),
+            entry("sdimg_SAVEDATASARC0001/SARC0001", raw.clone()),
+            entry("sdimg_SAVEDATASARC0000/chives.json", br#"{"title_id":"PPSA12345"}"#.to_vec()),
+        ]);
+        assert_eq!(entries.len(), 4);
+        assert_eq!(entries[0].data, story);
+        assert_eq!(entries[1].data, auto);
+        assert_eq!(entries[2].data, raw);
+        let slots = ps5_slot_files(&entries);
+        assert_eq!(slots["SARC0000"], [0]);
+        assert_eq!(slots[AUTOSAVE], [1]);
+        assert_eq!(slots["SARC0001"], [2]);
+        assert_eq!(flat_template_title(&entries, "sdimg_SAVEDATASARC0000").as_deref(), Some("PPSA12345"));
+    }
+
+    #[test]
+    fn rejects_truncated_and_mismatched_wrappers() {
+        let data = asav("SARC0000", HDR);
+        let mut truncated = wrapped("SARC0000", &data);
+        truncated.pop();
+        for sidecar in [truncated, wrapped("SARC0001", &data)] {
+            let entries = restore_wrapped_saves(vec![
+                entry("slot/SARC0000", b"JSAV".to_vec()),
+                entry("slot/chives.dat", sidecar),
+            ]);
+            assert!(ps5_slot_files(&entries).is_empty());
+        }
+    }
 }
