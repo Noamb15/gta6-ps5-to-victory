@@ -1,4 +1,4 @@
-![GTA VI save converter: PS5 ⇄ Victory](docs/images/banner-mandy.png)
+![GTA VI save converter: PS5 ⇄ Victory, Mandy, VODKA](docs/images/banner-vodka.png)
 
 # GTA 6 save converter: PS5 ⇄ PC (Victory, Mandy, VODKA)
 
