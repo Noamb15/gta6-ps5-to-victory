@@ -1,8 +1,8 @@
-![GTA VI save converter: PS5 ⇄ Victory, Mandy, VODKA](docs/images/banner-vodka.png)
+![GTA VI save converter: PS5 ⇄ Victory, Mandy, VODKA, LarpCity](docs/images/banner-larpcity.png)
 
-# GTA 6 save converter: PS5 ⇄ PC (Victory, Mandy, VODKA)
+# GTA 6 save converter: PS5 ⇄ PC (Victory, Mandy, VODKA, LarpCity)
 
-Play your **PS5 GTA VI story progress** on PC in **Victory**, **Mandy** or **VODKA** (all run the Xbox Series build), **and take it back to your PS5** afterwards.
+Play your **PS5 GTA VI story progress** on PC in **Victory**, **Mandy**, **VODKA** or **LarpCity** (all run the Xbox Series build), **and take it back to your PS5** afterwards.
 In other words: a **GTA 6 save transfer from PS5 to PC and from PC back to PS5**, for your story saves and your autosave.
 Works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
 
@@ -14,12 +14,13 @@ Works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.
 | **Victory ➜ PS5** | [⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe), see [Victory ➜ PS5](#victory--ps5-take-your-save-back) |
 | **PS5 ⇄ Mandy** | the same two apps: pick **Mandy** at the top, see [Mandy (Leonida launcher)](#mandy-leonida-launcher) |
 | **PS5 ⇄ VODKA** | the same two apps: pick **VODKA** at the top, see [VODKA](#vodka) |
+| **PS5 ⇄ LarpCity** | the same two apps: pick **LarpCity** at the top, see [LarpCity](#larpcity) |
 | **Victory ⇄ Mandy** | a separate app that works both ways: [Victory to Mandy](https://github.com/Noamb15/gta6-victory-to-mandy) |
 
 You give it **only your decrypted PS5 save**. It makes the whole `.zip` for Victory's **IMPORT SAVE** (in-game **F1** menu).
 Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and other VIctory builds with save import/export,
 for [Mandy](https://github.com/ProjectLeonida/mandy) (the Leonida launcher's **Saves › Restore**),
-and for [VODKA](https://github.com/skuza-oss/vodka) (straight into its save folder, with a backup first).
+and for [VODKA](https://github.com/skuza-oss/vodka) and [LarpCity](https://github.com/larpcity/larp) (straight into their save folder, with a backup first).
 
 > Tested and working: real PS5 story saves were converted and loaded in Victory with game build 1.0.2.1.
 > Also tested with: only the autosave, a single save, 13 saves, only PS5 backup copies, damaged saves, the Garlic zip as-is,
@@ -30,7 +31,7 @@ and for [VODKA](https://github.com/skuza-oss/vodka) (straight into its save fold
 
 ## What you need
 
-1. **Victory**, **Mandy** or **VODKA** with GTA VI working.
+1. **Victory**, **Mandy**, **VODKA** or **LarpCity** with GTA VI working.
 2. **Your PS5 save, decrypted** with **Garlic Save Manager**: the `PPSA38500_saves_dec.zip` it gives you.
    No need to unzip it. See [Get your decrypted PS5 save](#get-your-decrypted-ps5-save) for how to get it and how it should look.
 3. Internet access the first time you run it (see [Credits](#credits)).
@@ -119,12 +120,13 @@ and needs a save in every slot you bring back (see [below](#victory--ps5-take-yo
 Or give it everything at once:
 
 ```
-gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip] [--mandy | --vodka]
-gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save] [--mandy | --vodka]
+gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip] [--mandy | --vodka | --larpcity]
+gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save] [--mandy | --vodka | --larpcity]
 ```
 
 `--mandy` makes the zip for Mandy, or reads this PC's Mandy saves. `--vodka` puts the saves straight into VODKA
-(backing up VODKA's saves first), or reads this PC's VODKA saves. Double-clicking `gta6save.exe` lets you pick all six directions.
+(backing up VODKA's saves first), or reads this PC's VODKA saves. `--larpcity` does the same for LarpCity.
+Double-clicking `gta6save.exe` lets you pick all eight directions.
 
 ## What's in the import zip
 
@@ -316,6 +318,41 @@ VODKA has no save import, so the app puts your saves **straight into VODKA's sav
 > **Tested:** PS5 saves put into VODKA with this app **loaded in the game**. A VODKA save converted to PS5 and back gives back every
 > file **byte for byte**, and the installed saves pass VODKA's own loading rule (profile and settings untouched).
 
+## LarpCity
+
+[LarpCity](https://github.com/larpcity/larp) keeps GTA VI's saves **exactly like the others** (VODKA is built on LarpCity's save code).
+LarpCity has no save import either, so it works **like VODKA: straight into its save folder**, with the same care:
+
+- **It backs up LarpCity's current saves first**, to `Larp\save-backups\LarpCity saves before PS5 import <date>.zip`.
+- **It won't run while LarpCity (`larp.exe`) is open.** Close the game first.
+- It adds each save **the way LarpCity itself saves**: a new, higher version, with the `blobs` file LarpCity writes next to it.
+- **Your profile and settings stay as they are.**
+
+**Where are LarpCity's saves?** In the **`data`** folder inside your **`Larp`** folder (next to `series-s.cmd` / `series-x.cmd`),
+because those launchers set `LARP_DATA_DIR` there. Started some other way, it's `%LOCALAPPDATA%\larp\data`.
+The app looks in `LARP_DATA_DIR`, `%LOCALAPPDATA%\larp\data` and a `Larp` folder in the usual places
+(Desktop, Downloads, Documents, `C:\Games`, `D:\Games`, `C:\`, `D:\`). If it doesn't find yours, press **Choose…** and pick your `Larp` folder.
+
+### PS5 ➜ LarpCity
+
+1. **Close the game.** Open **PS5-save-to-Victory.exe** and pick **LarpCity (straight in)** under **Play it on**.
+2. Choose your decrypted PS5 save zip. **Save it in** shows LarpCity's `data` folder (or press **Choose…** and pick your `Larp` folder).
+3. Press **Convert**. Then start the game with `series-s.cmd` / `series-x.cmd` and load your save.
+
+![PS5 to LarpCity done](docs/images/ps5-to-larpcity-done.png)
+
+**To undo:** close the game, empty `…\data\7952987A\saves`, and unzip the backup into it.
+
+### LarpCity ➜ PS5
+
+1. Open **Victory-save-to-PS5.exe** and pick **LarpCity** under **Your saves are in**. If step 1 is empty, press **Choose…** and pick
+   `Larp\data\7952987A\saves`.
+2. The rest is the same as [Victory ➜ PS5](#victory--ps5-take-your-save-back).
+
+> **Tested:** checked against LarpCity's own save code (`xgamesave.rs`) on a copy of a real save folder: the converted saves are the
+> newest complete versions LarpCity loads, the `blobs` count is right, and profile and settings are untouched. LarpCity ➜ PS5 gives
+> the same PS5 files byte for byte as the same saves from VODKA. Not loaded in the game yet: if you try it, please tell me in an issue.
+
 ## Troubleshooting
 
 | Message | What to do |
@@ -382,6 +419,7 @@ This was only possible thanks to:
 - **Garlic Save Manager**: for decrypting PS5 saves.
 - **[ProjectLeonida](https://github.com/ProjectLeonida)**: [Mandy](https://github.com/ProjectLeonida/mandy), whose save notes and launcher (Saves › Back up / Restore) the Mandy support follows.
 - **[skuza-oss](https://github.com/skuza-oss)**: [VODKA](https://github.com/skuza-oss/vodka), whose save code (`xgamesave.rs`) the VODKA support follows.
+- **[LarpCity](https://github.com/larpcity)**: [larp](https://github.com/larpcity/larp), whose save code (`xgamesave.rs`) and save notes the LarpCity support follows.
 - **[egui / eframe](https://github.com/emilk/egui)** (app windows), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `ureq`, `flate2` and `chrono`, all MIT / Apache-2.0.
 - Built by [Noamb15](https://github.com/Noamb15) with help from Claude (Anthropic).
 

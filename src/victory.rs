@@ -65,6 +65,8 @@ pub enum Emu {
     Mandy,
     /// VODKA (skuza-oss/vodka): no save import, so saves are written into its save folder (after a backup)
     Vodka,
+    /// LarpCity (larpcity/larp): like VODKA (VODKA uses LarpCity's save code), plus a "blobs" file per version
+    LarpCity,
 }
 
 impl Emu {
@@ -73,6 +75,42 @@ impl Emu {
             Emu::Victory => "Victory",
             Emu::Mandy => "Mandy",
             Emu::Vodka => "Vodka",
+            Emu::LarpCity => "LarpCity",
+        }
+    }
+    /// The name as people write it (in messages).
+    pub fn display(self) -> &'static str {
+        match self {
+            Emu::Vodka => "VODKA",
+            e => e.name(),
+        }
+    }
+    /// True for the emulators with no save import: the saves go straight into their save folder.
+    pub fn is_direct(self) -> bool {
+        matches!(self, Emu::Vodka | Emu::LarpCity)
+    }
+    /// The emulator's program (checked so saves are never written while it runs), for the direct ones.
+    pub fn exe(self) -> &'static str {
+        match self {
+            Emu::Vodka => "vodka.exe",
+            Emu::LarpCity => "larp.exe",
+            _ => "",
+        }
+    }
+    /// Where its data folder usually is, for messages.
+    pub fn data_hint(self) -> &'static str {
+        match self {
+            Emu::Vodka => "usually %APPDATA%\\app.skuza.vodka\\data",
+            Emu::LarpCity => "the data folder in your Larp folder, next to series-s.cmd, or %LOCALAPPDATA%\\larp\\data",
+            _ => "",
+        }
+    }
+    /// The data folders (the ones holding 7952987A) to look in, for the direct emulators.
+    pub fn data_dirs(self) -> Vec<PathBuf> {
+        match self {
+            Emu::Vodka => vodka_data_dirs(),
+            Emu::LarpCity => larp_data_dirs(),
+            _ => Vec::new(),
         }
     }
     /// The emulator's GTA VI save folder on this PC (…\saves\<user>\<scid>), or None.
@@ -81,8 +119,42 @@ impl Emu {
             Emu::Victory => victory_save_folder(),
             Emu::Mandy => mandy_save_folder(),
             Emu::Vodka => vodka_save_folder(),
+            Emu::LarpCity => saves_in(larp_data_dirs()),
         }
     }
+}
+
+/// LarpCity's data folders to look in, in order: a set LARP_DATA_DIR, larp.exe's default
+/// %LOCALAPPDATA%\larp\data, then the packaged launchers' "Larp\data" in the usual places people unzip it.
+pub fn larp_data_dirs() -> Vec<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let mut out = Vec::new();
+    if let Some(d) = env("LARP_DATA_DIR") {
+        out.push(d);
+    }
+    if let Some(l) = env("LOCALAPPDATA") {
+        out.push(l.join("larp").join("data"));
+    }
+    let mut places: Vec<PathBuf> = Vec::new();
+    if let Some(u) = env("USERPROFILE") {
+        for sub in ["Desktop", "Downloads", "Documents", "Games"] {
+            places.push(u.join(sub));
+        }
+    }
+    for p in ["C:\\Games", "D:\\Games", "E:\\Games", "C:\\", "D:\\", "E:\\"] {
+        places.push(PathBuf::from(p));
+    }
+    for p in places {
+        out.push(p.join("Larp").join("data"));
+    }
+    out
+}
+
+/// The first GTA VI save folder (…\saves\<user>\<scid>) under these data folders, or None.
+fn saves_in(dirs: Vec<PathBuf>) -> Option<PathBuf> {
+    dirs.into_iter()
+        .map(|b| b.join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID))
+        .find(|f| f.is_dir())
 }
 
 /// VODKA's data folders to look in, in order: a set LARP_DATA_DIR, the launcher's
@@ -104,10 +176,7 @@ pub fn vodka_data_dirs() -> Vec<PathBuf> {
 
 /// VODKA's GTA VI save folder on this PC (…\saves\<user>\<scid>), or None.
 pub fn vodka_save_folder() -> Option<PathBuf> {
-    vodka_data_dirs()
-        .into_iter()
-        .map(|b| b.join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID))
-        .find(|f| f.is_dir())
+    saves_in(vodka_data_dirs())
 }
 
 /// Mandy's GTA VI save folder on this PC, or None. A set LEONIDA_DATA_DIR (its "<data>\data") wins over the
