@@ -55,7 +55,7 @@ pub fn build_header_file(f0: &[u8]) -> Vec<u8> {
     f1
 }
 
-/// The PC emulators this tool works with. Both keep GTA VI's saves in the same Xbox layout
+/// The PC emulators this tool works with. All keep GTA VI's saves in the same Xbox layout
 /// (<data>\7952987A\saves\<user>\<scid>\<Name>~<FNV-1a 64>\v<N>\{0, 1, manifest}) with the same files.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Emu {
@@ -63,6 +63,8 @@ pub enum Emu {
     Victory,
     /// Mandy (Leonida launcher): Saves > Restore takes a zip whose paths start at the user folder
     Mandy,
+    /// VODKA (skuza-oss/vodka): no save import, so saves are written into its save folder (after a backup)
+    Vodka,
 }
 
 impl Emu {
@@ -70,6 +72,7 @@ impl Emu {
         match self {
             Emu::Victory => "Victory",
             Emu::Mandy => "Mandy",
+            Emu::Vodka => "Vodka",
         }
     }
     /// The emulator's GTA VI save folder on this PC (…\saves\<user>\<scid>), or None.
@@ -77,8 +80,34 @@ impl Emu {
         match self {
             Emu::Victory => victory_save_folder(),
             Emu::Mandy => mandy_save_folder(),
+            Emu::Vodka => vodka_save_folder(),
         }
     }
+}
+
+/// VODKA's data folders to look in, in order: a set LARP_DATA_DIR, the launcher's
+/// %APPDATA%\app.skuza.vodka\data, then vodka.exe's own default %LOCALAPPDATA%\larp\data.
+pub fn vodka_data_dirs() -> Vec<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let mut out = Vec::new();
+    if let Some(d) = env("LARP_DATA_DIR") {
+        out.push(d);
+    }
+    if let Some(a) = env("APPDATA") {
+        out.push(a.join("app.skuza.vodka").join("data"));
+    }
+    if let Some(l) = env("LOCALAPPDATA") {
+        out.push(l.join("larp").join("data"));
+    }
+    out
+}
+
+/// VODKA's GTA VI save folder on this PC (…\saves\<user>\<scid>), or None.
+pub fn vodka_save_folder() -> Option<PathBuf> {
+    vodka_data_dirs()
+        .into_iter()
+        .map(|b| b.join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID))
+        .find(|f| f.is_dir())
 }
 
 /// Mandy's GTA VI save folder on this PC, or None. A set LEONIDA_DATA_DIR (its "<data>\data") wins over the

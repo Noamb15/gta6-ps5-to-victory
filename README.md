@@ -1,8 +1,8 @@
 ![GTA VI save converter: PS5 ⇄ Victory](docs/images/banner-mandy.png)
 
-# GTA 6 save converter: PS5 ⇄ PC (Victory, Mandy)
+# GTA 6 save converter: PS5 ⇄ PC (Victory, Mandy, VODKA)
 
-Play your **PS5 GTA VI story progress** on PC in **Victory** or **Mandy** (both run the Xbox Series build), **and take it back to your PS5** afterwards.
+Play your **PS5 GTA VI story progress** on PC in **Victory**, **Mandy** or **VODKA** (all run the Xbox Series build), **and take it back to your PS5** afterwards.
 In other words: a **GTA 6 save transfer from PS5 to PC and from PC back to PS5**, for your story saves and your autosave.
 Works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
 
@@ -13,11 +13,13 @@ Works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.
 | **PS5 ➜ Victory** | [⬇ PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe), see [below](#ps5--victory-the-app) |
 | **Victory ➜ PS5** | [⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe), see [Victory ➜ PS5](#victory--ps5-take-your-save-back) |
 | **PS5 ⇄ Mandy** | the same two apps: pick **Mandy** at the top, see [Mandy (Leonida launcher)](#mandy-leonida-launcher) |
+| **PS5 ⇄ VODKA** | the same two apps: pick **VODKA** at the top, see [VODKA](#vodka) |
 | **Victory ⇄ Mandy** | a separate app that works both ways: [Victory to Mandy](https://github.com/Noamb15/gta6-victory-to-mandy) |
 
 You give it **only your decrypted PS5 save**. It makes the whole `.zip` for Victory's **IMPORT SAVE** (in-game **F1** menu).
 Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and other VIctory builds with save import/export,
-and for [Mandy](https://github.com/ProjectLeonida/mandy) (the Leonida launcher's **Saves › Restore**).
+for [Mandy](https://github.com/ProjectLeonida/mandy) (the Leonida launcher's **Saves › Restore**),
+and for [VODKA](https://github.com/skuza-oss/vodka) (straight into its save folder, with a backup first).
 
 > Tested and working: real PS5 story saves were converted and loaded in Victory with game build 1.0.2.1.
 > Also tested with: only the autosave, a single save, 13 saves, only PS5 backup copies, damaged saves, the Garlic zip as-is,
@@ -28,7 +30,7 @@ and for [Mandy](https://github.com/ProjectLeonida/mandy) (the Leonida launcher's
 
 ## What you need
 
-1. **Victory** or **Mandy** with GTA VI working.
+1. **Victory**, **Mandy** or **VODKA** with GTA VI working.
 2. **Your PS5 save, decrypted** with **Garlic Save Manager**: the `PPSA38500_saves_dec.zip` it gives you.
    No need to unzip it. See [Get your decrypted PS5 save](#get-your-decrypted-ps5-save) for how to get it and how it should look.
 3. Internet access the first time you run it (see [Credits](#credits)).
@@ -117,11 +119,12 @@ and needs a save in every slot you bring back (see [below](#victory--ps5-take-yo
 Or give it everything at once:
 
 ```
-gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip] [--mandy]
-gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save] [--mandy]
+gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip] [--mandy | --vodka]
+gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save] [--mandy | --vodka]
 ```
 
-`--mandy` makes the zip for Mandy, or reads this PC's Mandy saves. Double-clicking `gta6save.exe` lets you pick all four directions.
+`--mandy` makes the zip for Mandy, or reads this PC's Mandy saves. `--vodka` puts the saves straight into VODKA
+(backing up VODKA's saves first), or reads this PC's VODKA saves. Double-clicking `gta6save.exe` lets you pick all six directions.
 
 ## What's in the import zip
 
@@ -284,6 +287,35 @@ To move saves between **Victory and Mandy** (no PS5), use [**Victory to Mandy**]
 
 ![Mandy to PS5](docs/images/mandy-to-ps5.png)
 
+## VODKA
+
+[VODKA](https://github.com/skuza-oss/vodka) keeps GTA VI's saves **exactly like Victory and Mandy** (same folders, same files),
+in `%APPDATA%\app.skuza.vodka\data` (or `%LOCALAPPDATA%\larp\data`, or `LARP_DATA_DIR` if you set it).
+VODKA has no save import, so the app puts your saves **straight into VODKA's save folder**, carefully:
+
+- **It backs up VODKA's current saves first**, to `%APPDATA%\app.skuza.vodka\save-backups\VODKA saves before PS5 import <date>.zip`.
+- **It won't run while VODKA is open.** Close VODKA (and the game) first.
+- It adds each save **the way VODKA itself saves**: as a new version, one higher than what's there, so VODKA loads it.
+- **Your VODKA profile and settings stay as they are.** Slots the PS5 save doesn't have stay too.
+
+### PS5 ➜ VODKA
+
+1. **Close VODKA.** Open **PS5-save-to-Victory.exe** and pick **VODKA (straight in)** under **Play it on**.
+2. Choose your decrypted PS5 save zip. **Save it in** already shows VODKA's data folder, found by itself.
+3. Press **Convert**. Then start VODKA and load your save.
+
+![PS5 to VODKA done](docs/images/ps5-to-vodka-done.png)
+
+**To undo:** close VODKA, empty `…\data\7952987A\saves`, and unzip the backup into it.
+
+### VODKA ➜ PS5
+
+1. Open **Victory-save-to-PS5.exe** and pick **VODKA** under **Your saves are in**. Step 1 shows VODKA's saves folder, found by itself.
+2. The rest is the same as [Victory ➜ PS5](#victory--ps5-take-your-save-back).
+
+> **Tested:** PS5 saves put into VODKA with this app **loaded in the game**. A VODKA save converted to PS5 and back gives back every
+> file **byte for byte**, and the installed saves pass VODKA's own loading rule (profile and settings untouched).
+
 ## Troubleshooting
 
 | Message | What to do |
@@ -349,6 +381,7 @@ This was only possible thanks to:
   **[readmet3xt-lab](https://github.com/readmet3xt-lab)**: [foxhound](https://github.com/readmet3xt-lab/foxhound), plus everyone else credited in their READMEs.
 - **Garlic Save Manager**: for decrypting PS5 saves.
 - **[ProjectLeonida](https://github.com/ProjectLeonida)**: [Mandy](https://github.com/ProjectLeonida/mandy), whose save notes and launcher (Saves › Back up / Restore) the Mandy support follows.
+- **[skuza-oss](https://github.com/skuza-oss)**: [VODKA](https://github.com/skuza-oss/vodka), whose save code (`xgamesave.rs`) the VODKA support follows.
 - **[egui / eframe](https://github.com/emilk/egui)** (app windows), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `ureq`, `flate2` and `chrono`, all MIT / Apache-2.0.
 - Built by [Noamb15](https://github.com/Noamb15) with help from Claude (Anthropic).
 

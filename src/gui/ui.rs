@@ -792,7 +792,9 @@ impl<C: Converter> Shell<C> {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 let hs = tex.header.size_vec2();
-                let w = (ui.available_width() - 235.0).clamp(260.0, 600.0); // leave room for the chip on the right
+                // leave room for the chip on the right: its real width (text + padding) and a gap
+                let chip_w = ui.painter().layout_no_wrap(self.look.chip.to_string(), black(12.5), Color32::WHITE).size().x + 24.0 + 28.0;
+                let w = (ui.available_width() - chip_w).clamp(240.0, 600.0);
                 ui.add(egui::Image::new((tex.header.id(), Vec2::new(w, w * hs.y / hs.x))));
                 // on a dark backing, so it stays readable over the bright parts of the art (sun, moon)
                 egui::Frame::new().fill(th.footer).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(10, 4)).show(ui, |ui| {

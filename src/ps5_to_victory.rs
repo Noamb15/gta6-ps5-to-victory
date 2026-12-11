@@ -16,6 +16,7 @@ pub const OUT_NAME: &str = "PS5 save for Victory import.zip";
 
 pub const NEXT_STEPS: &str = "Next: make sure this zip is in the Saves folder next to your game (where Victory puts its\nexport zips). In the game press F1 > IMPORT SAVE, pick it, and restart the game.";
 pub const OUT_NAME_MANDY: &str = "PS5 save for Mandy restore.zip";
+pub const NEXT_STEPS_VODKA: &str = "Next: start VODKA and load your save. Your PS5 saves are already in VODKA's save folder.\nVODKA's old saves were backed up first (the zip named above), and your VODKA profile and settings were kept.";
 pub const NEXT_STEPS_MANDY: &str = "Next: close the game. In the Leonida launcher open Saves, press Restore ..., and pick this zip.\nMandy backs up your current saves first. Then start the game and load your save.";
 
 /// The zip name and the next steps for each emulator.
@@ -23,12 +24,14 @@ pub fn out_name(emu: Emu) -> &'static str {
     match emu {
         Emu::Victory => OUT_NAME,
         Emu::Mandy => OUT_NAME_MANDY,
+        Emu::Vodka => "",
     }
 }
 pub fn next_steps(emu: Emu) -> &'static str {
     match emu {
         Emu::Victory => NEXT_STEPS,
         Emu::Mandy => NEXT_STEPS_MANDY,
+        Emu::Vodka => NEXT_STEPS_VODKA,
     }
 }
 
@@ -138,7 +141,7 @@ pub fn read_ps5_saves(path: &Path) -> Result<(BTreeMap<String, Vec<(String, Vec<
 pub fn write_import_zip(out: &Path, slots: &[(String, Vec<u8>)], keep: &[Container], emu: Emu) -> Result<()> {
     let root = match emu {
         Emu::Victory => victory::zip_root(),
-        Emu::Mandy => format!("{}/{}/", victory::VICTORY_USER, victory::VICTORY_SCID),
+        Emu::Mandy | Emu::Vodka => format!("{}/{}/", victory::VICTORY_USER, victory::VICTORY_SCID),
     };
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     for (slot, ver, data) in keep {
@@ -202,7 +205,113 @@ pub(crate) fn pad(s: &str, w: usize) -> String {
     format!("{:<w$}", s, w = w)
 }
 
-/// The whole conversion. target: where to save (a folder, or a .zip name); emu: Victory or Mandy.
+/// True when a program with this exe name is running (Windows: tasklist).
+fn is_running(exe: &str) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        if let Ok(o) = std::process::Command::new("tasklist")
+            .args(["/FI", &format!("IMAGENAME eq {}", exe), "/NH", "/FO", "CSV"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            return String::from_utf8_lossy(&o.stdout).to_lowercase().contains(&format!("\"{}\"", exe.to_lowercase()));
+        }
+    }
+    let _ = exe;
+    false
+}
+
+/// VODKA's container folder inside `target` (its data folder, or any folder above or at the saves), made
+/// if VODKA has no saves yet but its title folder is there.
+fn vodka_folder(target: &Path) -> Result<PathBuf> {
+    if let Some(f) = victory::find_save_folder(target) {
+        return Ok(f);
+    }
+    for base in [target.to_path_buf(), target.join("data")] {
+        let title = base.join(victory::TITLE_ID);
+        if title.is_dir() {
+            let f = title.join("saves").join(victory::VICTORY_USER).join(victory::VICTORY_SCID);
+            std::fs::create_dir_all(&f)?;
+            return Ok(f);
+        }
+    }
+    Err(Error::user(format!(
+        "VODKA's save folder wasn't found in:\n  {}\n\nChoose VODKA's data folder (usually %APPDATA%\\app.skuza.vodka\\data). Start the game in VODKA once\nif it has never run, so it makes its folders.",
+        target.to_string_lossy()
+    )))
+}
+
+/// A zip of every container in VODKA's save folder (paths from the user folder, like a Mandy backup), in
+/// "<vodka>\save-backups\" next to its data folder. Returns its path, or None when there was nothing to save.
+fn backup_vodka(folder: &Path) -> Result<Option<PathBuf>> {
+    let saves = folder.parent().and_then(|p| p.parent()).ok_or_else(|| Error::user("VODKA's save folder looks wrong."))?;
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> Result<()> {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)?.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let p = e.path();
+            if p.is_dir() {
+                walk(base, &p, out)?;
+            } else {
+                let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+                out.push((rel, std::fs::read(&p)?));
+            }
+        }
+        Ok(())
+    }
+    walk(saves, folder, &mut files)?;
+    if files.is_empty() {
+        return Ok(None);
+    }
+    // <...>\data\7952987A\saves -> <...>\save-backups (next to "data", so VODKA never reads it)
+    let data = saves.parent().and_then(|t| t.parent()).unwrap_or(saves);
+    let dir = data.parent().unwrap_or(data).join("save-backups");
+    std::fs::create_dir_all(&dir)?;
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H-%M-%S");
+    let out = free_name(&dir.join(format!("VODKA saves before PS5 import {}.zip", stamp)));
+    let when = files::zip_now();
+    let entries: Vec<(String, bool, zip::CompressionMethod, zip::DateTime, &[u8])> =
+        files.iter().map(|(n, d)| (n.clone(), false, zip::CompressionMethod::Deflated, when, d.as_slice())).collect();
+    files::write_zip(&out, &entries)?;
+    Ok(Some(out))
+}
+
+/// Puts the converted saves into VODKA's save folder the way VODKA commits a save: a new version one
+/// higher than any there (VODKA loads the highest complete version and removes older ones), written as
+/// "v<N>.new" and made live with one rename. The profile and settings containers are not touched.
+fn install_vodka(folder: &Path, slots: &[(String, Vec<u8>)], log: Log) -> Result<()> {
+    for (name, f0) in slots {
+        let dir = folder.join(slot_folder(name));
+        std::fs::create_dir_all(&dir)?;
+        let highest = std::fs::read_dir(&dir)?
+            .flatten()
+            .filter_map(|e| {
+                let n = e.file_name().to_string_lossy().to_string();
+                let n = n.strip_suffix(".new").unwrap_or(&n).to_string();
+                n.strip_prefix('v').filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).and_then(|d| d.parse::<u64>().ok())
+            })
+            .max()
+            .unwrap_or(0);
+        let v = highest + 1;
+        let staged = dir.join(format!("v{}.new", v));
+        if staged.exists() {
+            std::fs::remove_dir_all(&staged)?;
+        }
+        std::fs::create_dir_all(&staged)?;
+        std::fs::write(staged.join("0"), f0)?;
+        std::fs::write(staged.join("1"), build_header_file(f0))?;
+        std::fs::write(staged.join("manifest"), build_manifest(name))?;
+        std::fs::rename(&staged, dir.join(format!("v{}", v)))?;
+        log(&format!("  {}  -> {}\\v{}", name, slot_folder(name), v));
+    }
+    Ok(())
+}
+
+/// The whole conversion. target: where to save (a folder, or a .zip name); emu: Victory, Mandy or VODKA
+/// (for VODKA: its data folder; the saves are put straight into it).
 pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome> {
     let p: Params = params::load(log)?;
     log(&format!("Reading PS5 save: {}", ps5_path.to_string_lossy()));
@@ -241,6 +350,29 @@ pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome
         log("\nNote: if a save was skipped but works on your PS5, please open an issue on GitHub.");
     }
     log("");
+    if emu == Emu::Vodka {
+        if is_running("vodka.exe") {
+            return Err(Error::user("VODKA is running. Close VODKA (and the game) first, then press Convert again."));
+        }
+        let folder = vodka_folder(target)?;
+        log(&format!("VODKA's saves: {}", folder.to_string_lossy()));
+        let backup = backup_vodka(&folder)?;
+        match &backup {
+            Some(b) => log(&format!("Backed up VODKA's current saves to:\n  {}", b.to_string_lossy())),
+            None => log("VODKA has no saves yet, so there was nothing to back up."),
+        }
+        log("\nPutting the saves into VODKA:");
+        install_vodka(&folder, &slots, log)?;
+        let extra = if skipped.is_empty() { String::new() } else { format!(", {} skipped: {}", skipped.len(), skipped.join(", ")) };
+        log(&format!("\n{} save(s) converted{}.", slots.len(), extra));
+        log(&format!("\nDone! Your saves are in VODKA now:\n  {}\n", folder.to_string_lossy()));
+        if let Some(b) = &backup {
+            log(&format!("To undo: close VODKA, empty that folder, and unzip the backup into\n  {}\n(backup: {})\n",
+                folder.parent().and_then(|p| p.parent()).map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
+                b.to_string_lossy()));
+        }
+        return Ok(Outcome { zip: folder, converted: slots.len(), skipped });
+    }
     let keep = victory::read_profile(emu, log)?;
     let out = output_path(target, emu)?;
     write_import_zip(&out, &slots, &keep, emu)?;
@@ -249,6 +381,7 @@ pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome
     match emu {
         Emu::Victory => log(&format!("\nDone! Your import file is:\n  {}\n", out.to_string_lossy())),
         Emu::Mandy => log(&format!("\nDone! Your file for Mandy's Saves > Restore is:\n  {}\n", out.to_string_lossy())),
+        Emu::Vodka => unreachable!(),
     }
     Ok(Outcome { zip: out, converted: slots.len(), skipped })
 }

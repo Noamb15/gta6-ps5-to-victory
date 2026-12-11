@@ -1,8 +1,8 @@
 //! gta6save: the command-line converter.
 //!
-//!   gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip] [--mandy]
+//!   gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip] [--mandy | --vodka]
 //!   gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save]
-//!       [--mandy] [--normal-ps5] [--per-save | --all-in-one]
+//!       [--mandy | --vodka] [--normal-ps5] [--per-save | --all-in-one]
 //!
 //! Double-clicked (no arguments), it asks its questions in the window instead, and waits for Enter
 //! before closing so the result can be read.
@@ -13,12 +13,14 @@ use gta6save::{ps5_to_victory, victory_to_ps5, Error};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "GTA VI save converter (PS5 <-> Victory / Mandy)
+const USAGE: &str = "GTA VI save converter (PS5 <-> Victory / Mandy / VODKA)
 
   gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip]
       [--mandy]        make the zip for Mandy (Leonida launcher > Saves > Restore) instead of Victory
+      [--vodka]        put the saves straight into VODKA's save folder (backs up VODKA's saves first;
+                       where to save: VODKA's data folder, found by itself if left out)
   gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save]
-      [--mandy]        with - (or nothing): use this PC's Mandy saves instead of Victory's
+      [--mandy | --vodka]   with - (or nothing): use this PC's Mandy or VODKA saves instead of Victory's
       [--normal-ps5]   for a normal (not jailbroken) PS5: files and steps for garlicsaves.com
                        (default: a jailbroken PS5 with Garlic Save Manager's IMPORT)
       [--per-save | --all-in-one]   one zip per save, or all in one zip
@@ -38,14 +40,28 @@ fn main() {
     let mut log = |s: &str| println!("{}", s);
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let result = match args.first().map(|s| s.as_str()) {
-        Some("ps5-to-victory") if (2..=3).contains(&args.len()) && flags.iter().all(|f| f == "--mandy") => {
-            let emu = if flags.is_empty() { Emu::Victory } else { Emu::Mandy };
-            println!("GTA VI  PS5 save -> {} zip\n", emu.name());
-            let target = args.get(2).map(PathBuf::from).unwrap_or(cwd);
+        Some("ps5-to-victory") if (2..=3).contains(&args.len()) && flags.len() <= 1 && flags.iter().all(|f| f == "--mandy" || f == "--vodka") => {
+            let emu = match flags.first().map(|f| f.as_str()) {
+                Some("--mandy") => Emu::Mandy,
+                Some("--vodka") => Emu::Vodka,
+                _ => Emu::Victory,
+            };
+            println!("GTA VI  PS5 save -> {}\n", emu.name());
+            let target = match (args.get(2), emu) {
+                (Some(t), _) => PathBuf::from(t),
+                (None, Emu::Vodka) => match Emu::Vodka.save_folder() {
+                    Some(f) => f,
+                    None => {
+                        println!("ERROR: VODKA's save folder wasn't found on this PC. Give VODKA's data folder after the PS5 save.");
+                        std::process::exit(1);
+                    }
+                },
+                (None, _) => cwd,
+            };
             ps5_to_victory::run(&PathBuf::from(&args[1]), &target, emu, &mut log).map(|_| ps5_to_victory::next_steps(emu).to_string())
         }
         Some("victory-to-ps5") if (2..=4).contains(&args.len()) => {
-            let known = ["--mandy", "--normal-ps5", "--per-save", "--all-in-one"];
+            let known = ["--mandy", "--vodka", "--normal-ps5", "--per-save", "--all-in-one"];
             if let Some(bad) = flags.iter().find(|f| !known.contains(&f.as_str())) {
                 println!("Unknown option: {}\n", bad);
                 print!("{}", USAGE);
@@ -59,14 +75,20 @@ fn main() {
             if flags.iter().any(|f| f == "--all-in-one") {
                 opts.pack = Pack::AllInOne;
             }
-            let mandy = flags.iter().any(|f| f == "--mandy");
-            println!("GTA VI  {} save -> PS5 save\n", if mandy { "Mandy" } else { "Victory" });
+            let from = if flags.iter().any(|f| f == "--vodka") {
+                Emu::Vodka
+            } else if flags.iter().any(|f| f == "--mandy") {
+                Emu::Mandy
+            } else {
+                Emu::Victory
+            };
+            println!("GTA VI  {} save -> PS5 save\n", from.name());
             let mut source = args.get(2).filter(|s| s.as_str() != "-").map(PathBuf::from);
-            if source.is_none() && mandy {
-                match Emu::Mandy.save_folder() {
+            if source.is_none() && from != Emu::Victory {
+                match from.save_folder() {
                     Some(f) => source = Some(f),
                     None => {
-                        println!("ERROR: No Mandy saves found on this PC (%LOCALAPPDATA%\\Leonida\\d3d12\\data).");
+                        println!("ERROR: No {} saves found on this PC.", from.name());
                         std::process::exit(1);
                     }
                 }
@@ -143,44 +165,62 @@ fn pause() {
 }
 
 fn interactive() -> i32 {
-    println!("GTA VI save converter (PS5 <-> Victory / Mandy)");
+    println!("GTA VI save converter (PS5 <-> Victory / Mandy / VODKA)");
     println!("Made by Noamb15 (@BusiNoam on X)  -  https://github.com/Noamb15/gta6-ps5-to-victory\n");
     println!("Tip: the windows apps PS5-save-to-Victory.exe and Victory-save-to-PS5.exe do the same with buttons.\n");
     println!("What do you want to do?");
     println!("  1) PS5 save  ->  Victory");
     println!("  2) PS5 save  ->  Mandy (Leonida launcher)");
-    println!("  3) Victory save  ->  PS5");
-    println!("  4) Mandy save  ->  PS5\n");
+    println!("  3) PS5 save  ->  VODKA");
+    println!("  4) Victory save  ->  PS5");
+    println!("  5) Mandy save  ->  PS5");
+    println!("  6) VODKA save  ->  PS5\n");
     let choice = loop {
-        match ask("Type 1, 2, 3 or 4 and press Enter: ").as_deref() {
+        match ask("Type 1 to 6 and press Enter: ").as_deref() {
             None => return 2,
-            Some(c @ ("1" | "2" | "3" | "4")) => break c.parse::<u8>().unwrap(),
-            _ => println!("  Please type 1, 2, 3 or 4."),
+            Some(c @ ("1" | "2" | "3" | "4" | "5" | "6")) => break c.parse::<u8>().unwrap(),
+            _ => println!("  Please type a number from 1 to 6."),
         }
     };
-    let emu = if choice == 2 || choice == 4 { Emu::Mandy } else { Emu::Victory };
+    let emu = match choice {
+        2 | 5 => Emu::Mandy,
+        3 | 6 => Emu::Vodka,
+        _ => Emu::Victory,
+    };
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut log = |s: &str| println!("{}", s);
     println!();
-    let code = if choice <= 2 {
+    let code = if choice <= 3 {
         let Some(ps5) = ask_path("Drag your DECRYPTED PS5 save zip (from Garlic Save Manager) into this window, then press Enter:\n> ", false)
         else {
             return 2;
         };
-        let q = if emu == Emu::Victory {
-            "\nWhere to save? Drag your game's Saves folder (next to game_scarlett_master.exe) here,\nor just press Enter to save it next to this program:\n> "
-        } else {
-            "\nWhere to save? Drag a folder here, or just press Enter to save it next to this program:\n> "
+        let vodka = Emu::Vodka.save_folder();
+        let q = match emu {
+            Emu::Victory => "\nWhere to save? Drag your game's Saves folder (next to game_scarlett_master.exe) here,\nor just press Enter to save it next to this program:\n> ".to_string(),
+            Emu::Mandy => "\nWhere to save? Drag a folder here, or just press Enter to save it next to this program:\n> ".to_string(),
+            Emu::Vodka => match &vodka {
+                Some(f) => format!("\nClose VODKA first. Press Enter to put the saves into this PC's VODKA ({}),\nor drag VODKA's data folder here:\n> ", f.to_string_lossy()),
+                None => "\nClose VODKA first. Drag VODKA's data folder here (usually %APPDATA%\\app.skuza.vodka\\data):\n> ".to_string(),
+            },
         };
-        let Some(dest) = ask_path(q, true) else {
+        let Some(dest) = ask_path(&q, emu != Emu::Vodka || vodka.is_some()) else {
             return 2;
         };
-        let target = if dest.is_empty() { cwd } else { PathBuf::from(dest) };
-        println!("\nGTA VI  PS5 save -> {} zip\n", emu.name());
+        let target = match (dest.is_empty(), emu) {
+            (false, _) => PathBuf::from(dest),
+            (true, Emu::Vodka) => vodka.clone().unwrap_or(cwd),
+            (true, _) => cwd,
+        };
+        println!("\nGTA VI  PS5 save -> {}\n", emu.name());
         report(ps5_to_victory::run(Path::new(&ps5), &target, emu, &mut log).map(|_| ps5_to_victory::next_steps(emu).to_string()))
     } else {
         let found = emu.save_folder();
-        let zip_from = if emu == Emu::Victory { "F1 > EXPORT SAVE" } else { "the Leonida launcher's Saves > Back up" };
+        let zip_from = match emu {
+            Emu::Victory => "F1 > EXPORT SAVE",
+            Emu::Mandy => "the Leonida launcher's Saves > Back up",
+            Emu::Vodka => "this app before a PS5 import (save-backups)",
+        };
         let q = match &found {
             Some(f) => format!(
                 "Your {} saves: press Enter to use this PC's ({}),\nor drag a zip made by {} here:\n> ",
@@ -200,8 +240,8 @@ fn interactive() -> i32 {
             return 2;
         };
         let target = if dest.is_empty() { cwd } else { PathBuf::from(dest) };
-        // Victory: nothing = this PC's Victory saves; Mandy: nothing = this PC's Mandy save folder
-        let src = if !source.is_empty() { Some(PathBuf::from(&source)) } else if emu == Emu::Mandy { found.clone() } else { None };
+        // Victory: nothing = this PC's Victory saves; Mandy / VODKA: nothing = that emulator's save folder
+        let src = if !source.is_empty() { Some(PathBuf::from(&source)) } else if emu != Emu::Victory { found.clone() } else { None };
         println!("\nWhich PS5 is it for?");
         println!("  1) a jailbroken PS5: you import with Garlic Save Manager");
         println!("  2) a normal PS5: you encrypt on garlicsaves.com with your account ID\n");

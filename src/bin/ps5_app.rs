@@ -3,8 +3,9 @@
 //! When it opens it asks for:
 //!   1. your decrypted PS5 save zip (from Garlic Save Manager)
 //!   2. where to save the import zip (your game's Saves folder, next to game_scarlett_master.exe)
-//! A choice above the steps picks the emulator: Victory (F1 > IMPORT SAVE) or Mandy (Leonida launcher's
-//! Saves > Restore). Both use the same save files; only the zip's layout and the steps differ.
+//! A choice above the steps picks the emulator: Victory (F1 > IMPORT SAVE), Mandy (Leonida launcher's
+//! Saves > Restore) or VODKA (the saves go straight into its save folder, after a backup). All use the same
+//! save files; only how they get in differs.
 //! You can also drop a zip on the window (or on the .exe).
 //! Command line (no window): PS5-save-to-Victory.exe <ps5 save> <folder or output zip>
 
@@ -29,7 +30,26 @@ struct Ps5ToVictory {
 
 /// The setting that keeps the last "save it in" folder, one per emulator.
 fn dest_key(emu: Emu) -> &'static str {
-    if emu == Emu::Mandy { "dest_mandy" } else { "dest" }
+    match emu {
+        Emu::Victory => "dest",
+        Emu::Mandy => "dest_mandy",
+        Emu::Vodka => "dest_vodka",
+    }
+}
+
+/// VODKA's data folder on this PC (the one with 7952987A in it), or "".
+fn vodka_data() -> String {
+    gta6save::victory::vodka_data_dirs()
+        .into_iter()
+        .find(|d| d.join(gta6save::victory::TITLE_ID).is_dir())
+        .map(|d| ui::norm(&d))
+        .unwrap_or_default()
+}
+
+/// The remembered "save it in" folder for this emulator (for VODKA: its data folder, found by itself).
+fn dest_for(settings: &Settings, emu: Emu) -> String {
+    let d = settings.get(dest_key(emu));
+    if d.is_empty() && emu == Emu::Vodka { vodka_data() } else { d }
 }
 
 impl Ps5ToVictory {
@@ -66,20 +86,22 @@ impl Ps5ToVictory {
             self.dest.clone()
         } else if self.emu == Emu::Mandy {
             ui::downloads()
+        } else if self.emu == Emu::Vodka {
+            vodka_data()
         } else if Path::new("C:\\Games").is_dir() {
             "C:\\Games".to_string()
         } else {
             String::new()
         };
-        let title = if self.emu == Emu::Mandy {
-            "Step 2 of 2: where to save the zip for Mandy? (any folder, e.g. Downloads)"
-        } else {
-            "Step 2 of 2: where to save? Choose your game's Saves folder (next to game_scarlett_master.exe)"
+        let title = match self.emu {
+            Emu::Mandy => "Step 2 of 2: where to save the zip for Mandy? (any folder, e.g. Downloads)",
+            Emu::Vodka => "Step 2 of 2: choose VODKA's data folder (usually %APPDATA%\\app.skuza.vodka\\data)",
+            Emu::Victory => "Step 2 of 2: where to save? Choose your game's Saves folder (next to game_scarlett_master.exe)",
         };
         let Some(mut p) = d.folder(title, &start) else {
             return false;
         };
-        if Path::new(&p).join("game_scarlett_master.exe").is_file() {
+        if self.emu == Emu::Victory && Path::new(&p).join("game_scarlett_master.exe").is_file() {
             p = ui::norm(&Path::new(&p).join("Saves")); // the game folder was chosen: use its Saves folder
         }
         self.dest = p.clone();
@@ -92,9 +114,9 @@ impl Converter for Ps5ToVictory {
     fn look(&self) -> Look {
         Look {
             window_title: APP_NAME,
-            title: "Play your PS5 save in Victory or Mandy",
-            subtitle: "Turns your decrypted PS5 GTA VI save into a zip for Victory or for Mandy (Leonida launcher).",
-            chip: "PS5 ➜ VICTORY · MANDY",
+            title: "Play your PS5 save in Victory, Mandy or VODKA",
+            subtitle: "Turns your decrypted PS5 GTA VI save into saves for Victory, Mandy (Leonida launcher) or VODKA.",
+            chip: "PS5 ➜ VICTORY · MANDY · VODKA",
             banner: None,
             go_text: "Convert",
             steps: vec![
@@ -104,13 +126,13 @@ impl Converter for Ps5ToVictory {
                 ),
                 (
                     "Save it in",
-                    "Victory: your game's Saves folder, next to game_scarlett_master.exe (the game folder works too). Mandy: any folder.",
+                    "Victory: your game's Saves folder, next to game_scarlett_master.exe (the game folder works too). Mandy: any folder. VODKA: its data folder, found by itself.",
                 ),
             ],
             options: vec![(
                 "Play it on",
-                "Both use the same save files. Only the zip and the steps to load it differ.",
-                vec!["Victory (F1 › IMPORT SAVE)", "Mandy (Leonida launcher › Saves › Restore)"],
+                "All use the same save files. Only how they get in differs.",
+                vec!["Victory (F1 › IMPORT SAVE)", "Mandy (Saves › Restore)", "VODKA (straight in)"],
             )],
             icon: include_bytes!("../../assets/ps5-to-victory.rgba"),
             theme: Theme {
@@ -152,10 +174,10 @@ impl Converter for Ps5ToVictory {
             return Some("First choose your decrypted PS5 save zip (step 1).".into());
         }
         if self.dest.is_empty() {
-            return Some(if self.emu == Emu::Mandy {
-                "Now choose where to save the zip for Mandy (step 2).".into()
-            } else {
-                "Now choose where to save it: your game's Saves folder (step 2).".into()
+            return Some(match self.emu {
+                Emu::Mandy => "Now choose where to save the zip for Mandy (step 2).".into(),
+                Emu::Vodka => "Now choose VODKA's data folder (step 2). Start the game in VODKA once if it has never run.".into(),
+                Emu::Victory => "Now choose where to save it: your game's Saves folder (step 2).".into(),
             });
         }
         None
@@ -165,16 +187,29 @@ impl Converter for Ps5ToVictory {
         Box::new(move |log| ps5_to_victory::run(&ps5, &dest, emu, log).map(|o| (o.zip, o.converted, o.skipped)))
     }
     fn option(&self, _i: usize) -> usize {
-        (self.emu == Emu::Mandy) as usize
+        match self.emu {
+            Emu::Victory => 0,
+            Emu::Mandy => 1,
+            Emu::Vodka => 2,
+        }
     }
     fn set_option(&mut self, _i: usize, choice: usize) {
-        self.emu = if choice == 1 { Emu::Mandy } else { Emu::Victory };
-        self.settings.set("emu", if choice == 1 { "mandy" } else { "victory" });
-        self.dest = self.settings.get(dest_key(self.emu)); // each emulator remembers its own folder
+        self.emu = match choice {
+            1 => Emu::Mandy,
+            2 => Emu::Vodka,
+            _ => Emu::Victory,
+        };
+        self.settings.set("emu", &self.emu.name().to_lowercase());
+        self.dest = dest_for(&self.settings, self.emu); // each emulator remembers its own folder
     }
     fn success(&self, done: &Done) -> (String, Vec<(String, bool, Option<ui::Color32>)>) {
         let n = done.1;
-        let mut next = if self.emu == Emu::Mandy {
+        let mut next = if self.emu == Emu::Vodka {
+            vec![
+                ("Next: start VODKA and load your save. Your PS5 saves are already in VODKA's save folder.".to_string(), true, None),
+                ("VODKA's old saves were backed up first (Show details says where), and your VODKA profile and settings were kept.".to_string(), false, None),
+            ]
+        } else if self.emu == Emu::Mandy {
             vec![
                 ("Next: close the game. In the Leonida launcher open Saves, press Restore …, and pick this zip.".to_string(), true, None),
                 ("Mandy backs up your current saves first and keeps your own profile and settings. Then start the game and load your save.".to_string(), false, None),
@@ -200,8 +235,12 @@ fn main() {
         std::process::exit(ui::headless("ps5-to-victory.log", &args[1], job));
     }
     let settings = Settings::load("settings.json");
-    let emu = if settings.get("emu") == "mandy" { Emu::Mandy } else { Emu::Victory };
-    let mut app = Ps5ToVictory { ps5: String::new(), dest: settings.get(dest_key(emu)), emu, settings };
+    let emu = match settings.get("emu").as_str() {
+        "mandy" => Emu::Mandy,
+        "vodka" => Emu::Vodka,
+        _ => Emu::Victory,
+    };
+    let mut app = Ps5ToVictory { ps5: String::new(), dest: dest_for(&settings, emu), emu, settings };
     if let Some(p) = args.first().filter(|p| Path::new(p).is_file()) {
         // a PS5 zip was dropped onto the .exe
         if victory_to_ps5::zip_kind(Path::new(p)) != Some("victory") {
