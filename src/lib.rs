@@ -10,6 +10,7 @@ pub mod asav;
 pub mod cli;
 pub mod emu_to_emu;
 pub mod files;
+pub mod inspect;
 pub mod params;
 pub mod ps5_to_victory;
 pub mod victory;

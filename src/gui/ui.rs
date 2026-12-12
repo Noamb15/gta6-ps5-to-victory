@@ -1,47 +1,25 @@
-//! Shared egui look and window logic for both apps.
+//! Shared egui window logic, in Material Design 3 (see m3.rs).
 //!
-//! Both windows are built the same way: a header, numbered step cards (each with a file or folder and a
-//! "Choose..." button), an optional warning banner, one big Convert button, a result card, and the
-//! detailed log behind "Show details". The conversion runs on a background thread.
+//! The window: a top app bar (app name, what it does, a light/dark switch), a navigation rail with two
+//! pages, and the credits bar at the bottom.
+//!   - Convert: the From / To route, option cards, the numbered steps (each with a file or folder and a
+//!     "Choose…" button), one big Convert button, the result card and the detailed log behind
+//!     "Show details". The conversion runs on a background thread.
+//!   - Saves: what is inside the saves (name, story progress, picture, checks); see viewer.rs.
 //!
 //! GTA6SAVE_TEST (a JSON file) drives the window without a person, for the automated tests and the
 //! README screenshots: scripted dialog answers, screenshots, and a report.
 
 #![allow(dead_code)]
 
+use crate::m3::{self, icon, ButtonKind, CardKind, IconButtonKind, Tone};
+use crate::viewer::Viewer;
 pub use eframe::egui::Color32;
-use eframe::egui::{
-    self, Align, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Layout, Margin, RichText, Stroke, Vec2,
-};
+use eframe::egui::{self, Align, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Layout, Margin, RichText, Stroke, Vec2};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::Arc;
 
-// ---------------------------------------------------------------------------------------------
-// Colors
-// ---------------------------------------------------------------------------------------------
-pub const BG: Color32 = Color32::from_rgb(0x0E, 0x11, 0x16);
-pub const CARD: Color32 = Color32::from_rgb(0x16, 0x1A, 0x22);
-pub const CARD_LINE: Color32 = Color32::from_rgb(0x25, 0x2B, 0x37);
-pub const DONE_LINE: Color32 = Color32::from_rgb(0x2D, 0x6A, 0x4D);
-pub const TEXT: Color32 = Color32::from_rgb(0xE6, 0xE9, 0xEF);
-pub const TITLE: Color32 = Color32::from_rgb(0xF4, 0xF6, 0xFA);
-pub const MUTED: Color32 = Color32::from_rgb(0x8B, 0x95, 0xA5);
-pub const FIELD: Color32 = Color32::from_rgb(0x0F, 0x12, 0x18);
-pub const ACCENT: Color32 = Color32::from_rgb(0x5B, 0x6C, 0xFF);
-pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0x6E, 0x7E, 0xFF);
-pub const GREEN: Color32 = Color32::from_rgb(0x22, 0x89, 0x5A);
-pub const OK_BG: Color32 = Color32::from_rgb(0x11, 0x24, 0x1B);
-pub const OK_LINE: Color32 = Color32::from_rgb(0x1F, 0x6B, 0x47);
-pub const OK_TEXT: Color32 = Color32::from_rgb(0x7C, 0xE3, 0xAE);
-pub const ERR_BG: Color32 = Color32::from_rgb(0x2A, 0x15, 0x17);
-pub const ERR_LINE: Color32 = Color32::from_rgb(0x7A, 0x2F, 0x36);
-pub const ERR_TEXT: Color32 = Color32::from_rgb(0xFF, 0x9A, 0xA2);
-pub const WARN_BG: Color32 = Color32::from_rgb(0x2A, 0x21, 0x12);
-pub const WARN_LINE: Color32 = Color32::from_rgb(0x7A, 0x5A, 0x1A);
-pub const WARN_TITLE: Color32 = Color32::from_rgb(0xFF, 0xCF, 0x70);
-pub const WARN_TEXT: Color32 = Color32::from_rgb(0xE9, 0xC8, 0x8A);
-pub const LINK: Color32 = Color32::from_rgb(0x8F, 0xB0, 0xFF);
 pub const X_URL: &str = "https://x.com/BusiNoam";
 pub const REPO_URL: &str = "https://github.com/Noamb15/gta6-ps5-to-victory";
 pub const KOFI_URL: &str = "https://ko-fi.com/noamb15";
@@ -183,6 +161,14 @@ pub struct TestScript {
     pub route: Option<(usize, usize)>,
     /// the window's height for screenshots (default 1300)
     pub height: Option<f32>,
+    /// open the Saves page with these saves, screenshot it ("saves.png"), and close
+    pub view: Option<String>,
+    /// with `view`: also open this card's details ("saves-detail.png")
+    pub select: Option<usize>,
+    /// "light" or "dark" (default: the saved choice)
+    pub theme: Option<String>,
+    /// the Saves page's one-click sources, [[label, path], ...] (default: the ones found on this PC)
+    pub sources: Option<Vec<(String, String)>>,
     pub asked: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -207,6 +193,12 @@ impl TestScript {
             decline: v.get("decline").and_then(|x| x.as_bool()).unwrap_or(false),
             options: v.get("options").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as usize)).collect()).unwrap_or_default(),
             height: v.get("height").and_then(|x| x.as_f64()).map(|h| h as f32),
+            view: s("view"),
+            select: v.get("select").and_then(|x| x.as_u64()).map(|n| n as usize),
+            theme: s("theme"),
+            sources: v.get("sources").and_then(|a| a.as_array()).map(|a| {
+                a.iter().filter_map(|x| Some((x.get(0)?.as_str()?.to_string(), x.get(1)?.as_str()?.to_string()))).collect()
+            }),
             route: v.get("route").and_then(|a| a.as_array()).and_then(|a| Some((a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize))),
             ..Default::default()
         })
@@ -411,33 +403,8 @@ pub struct Look {
     pub steps: Vec<(String, String)>,
     /// choice cards shown above the steps: (title, hint, the choices)
     pub options: Vec<(&'static str, &'static str, Vec<&'static str>)>,
-    /// 64x64 RGBA pixels for the window's title bar icon
+    /// 64x64 RGBA pixels for the window's title bar icon (also shown in the app bar)
     pub icon: &'static [u8],
-    pub theme: Theme,
-}
-
-/// One app's look: its artwork (embedded PNGs) and colors.
-#[derive(Clone, Copy)]
-pub struct Theme {
-    pub background: &'static [u8],
-    pub header: &'static [u8],
-    pub card: Color32,
-    pub card_line: Color32,
-    pub done_line: Color32,
-    pub badge: Color32,
-    pub done_badge: Color32,
-    pub field: Color32,
-    pub field_line: Color32,
-    pub button: Color32,
-    pub button_line: Color32,
-    /// the Convert button's gradient (left, right)
-    pub go: (Color32, Color32),
-    /// the direction chip: fill, outline, text
-    pub chip: (Color32, Color32, Color32),
-    pub subtitle: Color32,
-    pub hint: Color32,
-    pub link: Color32,
-    pub footer: Color32,
 }
 
 /// A finished conversion: (zip, saves converted, skipped slots).
@@ -472,6 +439,14 @@ pub trait Converter {
         (0, 0)
     }
     fn set_route(&mut self, _from: usize, _to: usize) {}
+    /// Saves the Saves page can open with one click: (label, path). Found on this PC, or chosen in a step.
+    fn save_sources(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+    /// Whether step `i` holds saves that the Saves page can show (a "View saves" button next to it).
+    fn viewable(&self, _i: usize) -> bool {
+        false
+    }
 }
 
 enum Msg {
@@ -493,6 +468,12 @@ enum Shot {
     Finished,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Convert,
+    Saves,
+}
+
 pub struct Shell<C: Converter> {
     conv: C,
     dialogs: Dialogs,
@@ -506,12 +487,21 @@ pub struct Shell<C: Converter> {
     out_path: Option<PathBuf>,
     shot: Shot,
     shot_rx: Option<mpsc::Receiver<()>>,
-    tex: Option<Textures>,
     /// a new result: scroll it into view for the next few frames, until its size has settled (it can be
     /// below the window's bottom edge)
     scroll_to_result: u8,
     /// test screenshots: when the result came (the picture waits for the scroll to it)
     shot_since: Option<std::time::Instant>,
+    page: Page,
+    viewer: Viewer,
+    /// the app icon, for the app bar
+    icon_tex: Option<egui::TextureHandle>,
+    /// the window's own settings (light or dark)
+    ui_settings: Settings,
+    /// the Saves page's one-click sources, looked up again every few seconds (they come from the disk)
+    sources: Option<(std::time::Instant, Vec<(String, String)>)>,
+    /// test mode with `view`: how far the Saves page screenshots are
+    view_step: u8,
 }
 
 impl<C: Converter> Shell<C> {
@@ -540,9 +530,14 @@ impl<C: Converter> Shell<C> {
             out_path: None,
             shot,
             shot_rx: None,
-            tex: None,
             scroll_to_result: 0,
             shot_since: None,
+            page: Page::Convert,
+            viewer: Viewer::default(),
+            icon_tex: None,
+            ui_settings: Settings::load("settings-ui.json"),
+            sources: None,
+            view_step: 0,
         }
     }
 
@@ -665,6 +660,10 @@ impl<C: Converter> Shell<C> {
         if self.frames < 8 {
             return;
         }
+        if let Some(view) = self.dialogs.test.as_ref().and_then(|t| t.view.clone()) {
+            self.drive_view(ctx, &view);
+            return;
+        }
         if self.dialogs.test.as_ref().map(|t| t.stay_open).unwrap_or(false) {
             // test: use the scripted answers once (converts if they're all there), then keep the window open
             // for real mouse clicks
@@ -737,6 +736,82 @@ impl<C: Converter> Shell<C> {
         }
     }
 
+    fn icon_texture(&mut self, ctx: &egui::Context) -> egui::TextureHandle {
+        if self.icon_tex.is_none() {
+            let img = if self.look.icon.len() == 64 * 64 * 4 {
+                egui::ColorImage::from_rgba_unmultiplied([64, 64], self.look.icon)
+            } else {
+                egui::ColorImage::filled([2, 2], Color32::TRANSPARENT)
+            };
+            self.icon_tex = Some(ctx.load_texture("app-icon", img, egui::TextureOptions::LINEAR));
+        }
+        self.icon_tex.clone().unwrap()
+    }
+
+    /// The Saves page's one-click sources (looked up again every 3 seconds).
+    fn save_sources(&mut self) -> Vec<(String, String)> {
+        let fresh = self.sources.as_ref().map(|(t, _)| t.elapsed().as_secs_f32() < 3.0).unwrap_or(false);
+        if let Some(list) = self.dialogs.test.as_ref().and_then(|t| t.sources.clone()) {
+            return list;
+        }
+        if !fresh {
+            self.sources = Some((std::time::Instant::now(), self.conv.save_sources()));
+        }
+        self.sources.as_ref().map(|(_, v)| v.clone()).unwrap_or_default()
+    }
+
+    fn show_saves(&mut self, path: &str, ctx: &egui::Context) {
+        self.page = Page::Saves;
+        if self.viewer.path() != Some(path) {
+            self.viewer.load(path, ctx);
+        }
+    }
+
+    /// Test mode with `view`: the Saves page, its screenshot, and the details of one save.
+    fn drive_view(&mut self, ctx: &egui::Context, view: &str) {
+        let t = self.dialogs.test.as_ref().unwrap();
+        let (select, theme) = (t.select, t.theme.clone());
+        let waited = self.shot_since.map(|t| t.elapsed().as_millis()).unwrap_or(0);
+        match self.view_step {
+            0 => {
+                self.first_run_done = true;
+                if let Some(th) = theme {
+                    m3::set_scheme(ctx, th != "light");
+                }
+                self.show_saves(&norm(Path::new(view)), ctx);
+                self.view_step = 1;
+            }
+            1 if !self.viewer.is_loading() => {
+                self.shot_since = Some(std::time::Instant::now());
+                self.view_step = 2;
+            }
+            2 if waited > 800 => {
+                self.screenshot(ctx, "saves.png");
+                self.view_step = 3;
+            }
+            3 => {
+                match select {
+                    Some(i) => {
+                        self.viewer.select(i);
+                        self.shot_since = Some(std::time::Instant::now());
+                        self.view_step = 4;
+                    }
+                    None => self.view_step = 6,
+                }
+            }
+            4 if waited > 800 => {
+                self.screenshot(ctx, "saves-detail.png");
+                self.view_step = 6;
+            }
+            6 => {
+                self.write_report();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.view_step = 7;
+            }
+            _ => {}
+        }
+    }
+
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.frames += 1;
@@ -746,10 +821,12 @@ impl<C: Converter> Shell<C> {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
 
-        // drag and drop
+        // drag and drop: on the Saves page a save is opened, on the Convert page it fills its step
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| egui::DroppedFile::path(f.as_ref()).to_path_buf()).collect());
         if let Some(p) = dropped.first() {
-            if !self.busy() {
+            if self.page == Page::Saves {
+                self.viewer.load(&norm(p), &ctx);
+            } else if !self.busy() {
                 self.conv.on_drop(&norm(p), &mut self.dialogs);
             }
         }
@@ -763,202 +840,194 @@ impl<C: Converter> Shell<C> {
             }
         }
 
-        // background art over the whole window
-        let tex = self.textures(&ctx);
-        paint_cover(ui.painter(), &tex.bg, ui.max_rect());
-        let th = self.look.theme;
+        let s = m3::scheme(&ctx);
+        let icon_tex = self.icon_texture(&ctx);
 
-        // footer, always visible at the bottom: "Made by Noamb15" (X account), the GitHub link and the Ko-fi link
-        let (link, footer) = (th.link, th.footer);
+        // top app bar
+        let mut toggle_theme = false;
+        egui::Panel::top("app-bar")
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(s.surface).inner_margin(Margin { left: 20, right: 16, top: 12, bottom: 8 }))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Image::new((icon_tex.id(), Vec2::splat(40.0))).corner_radius(CornerRadius::same(m3::MD)));
+                    ui.add_space(6.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.label(RichText::new(self.look.title).font(m3::title_large()).color(s.on_surface));
+                        ui.add(egui::Label::new(RichText::new(self.look.chip).font(m3::label_medium()).color(s.on_surface_variant)).truncate());
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let (ic, tip) = if s.dark { (icon::SUN, "Switch to the light theme") } else { (icon::MOON, "Switch to the dark theme") };
+                        if m3::icon_button(ui, IconButtonKind::Standard, ic, tip, true).clicked() {
+                            toggle_theme = true;
+                        }
+                    });
+                });
+            });
+        if toggle_theme {
+            let dark = !s.dark;
+            m3::set_scheme(&ctx, dark);
+            self.ui_settings.set("theme", if dark { "dark" } else { "light" });
+        }
+
+        // credits, always visible at the bottom: "Made by Noamb15" (X account), the GitHub link and the Ko-fi link
         egui::Panel::bottom("made-by")
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::new().fill(footer).inner_margin(Margin::symmetric(16, 8)))
+            .frame(egui::Frame::new().fill(s.surface_container).inner_margin(Margin::symmetric(12, 4)))
             .show(ui, |ui| {
-                // two links side by side, centered: Noamb15 on X, and this project on GitHub
-                let links = [
-                    ("made-by-link", "Made by Noamb15  ·  @BusiNoam on X", X_URL, "Open @BusiNoam on X"),
-                    ("repo-link", "GitHub: Noamb15/gta6-ps5-to-victory", REPO_URL, "Open this project on GitHub"),
-                    ("kofi-link", "Support me on Ko-fi ♥", KOFI_URL, "Support Noamb15 on Ko-fi"),
-                ];
-                let sep = "|";
-                let font = semibold(13.0);
-                let gap = ui.spacing().item_spacing.x;
-                let pad = ui.spacing().button_padding.x * 2.0;
-                let width = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), link).size().x;
-                let total = links.iter().map(|l| width(l.1) + pad).sum::<f32>() + (links.len() - 1) as f32 * (width(sep) + 2.0 * gap);
                 ui.horizontal(|ui| {
-                    ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
-                    for (k, (key, label, url, tip)) in links.iter().enumerate() {
-                        if k > 0 {
-                            ui.label(RichText::new(sep).font(font.clone()).color(link.gamma_multiply(0.5)));
-                        }
-                        let id = ui.make_persistent_id(*key);
-                        let hovered = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-                        let mut text = RichText::new(*label).font(font.clone()).color(if hovered { Color32::WHITE } else { link });
-                        if hovered {
-                            text = text.underline();
-                        }
-                        let r = ui.add(egui::Button::new(text).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(*tip);
-                        let now = r.hovered();
-                        if now != hovered {
-                            ui.ctx().data_mut(|d| d.insert_temp(id, now));
-                            ui.ctx().request_repaint();
-                        }
-                        if r.clicked() {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    let links = [
+                        (icon::LINK, "Made by Noamb15  ·  @BusiNoam on X", X_URL, "Open @BusiNoam on X"),
+                        (icon::CODE, "GitHub: Noamb15/gta6-ps5-to-victory", REPO_URL, "Open this project on GitHub"),
+                        (icon::HEART, "Support me on Ko-fi", KOFI_URL, "Support Noamb15 on Ko-fi"),
+                    ];
+                    for (ic, label, url, tip) in links {
+                        if m3::button(ui, ButtonKind::Text, Some(ic), label, true).on_hover_text(tip).clicked() {
                             open_url(url);
                         }
                     }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new(format!("v{}", env!("CARGO_PKG_VERSION"))).font(m3::label_medium()).color(s.on_surface_variant));
+                    });
                 });
             });
 
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.inner_margin(Margin::symmetric(26, 20)))
+        // navigation rail
+        let mut go_to = None;
+        egui::Panel::left("rail")
+            .resizable(false)
+            .exact_size(96.0)
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(s.surface).inner_margin(Margin { left: 8, right: 8, top: 12, bottom: 8 }))
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.content(ui, &ctx, &tex));
-            });
-    }
-
-    fn textures(&mut self, ctx: &egui::Context) -> Textures {
-        if self.tex.is_none() {
-            let th = self.look.theme;
-            let load = |name: &str, png: &[u8]| {
-                let img = decode_png(png).unwrap_or_else(|| egui::ColorImage::filled([2, 2], BG));
-                ctx.load_texture(name, img, egui::TextureOptions::LINEAR)
-            };
-            let (a, b) = th.go;
-            let go: Vec<Color32> = (0..256).map(|i| lerp_color(a, b, i as f32 / 255.0)).collect();
-            let go_img = egui::ColorImage::new([256, 1], go);
-            self.tex = Some(Textures {
-                bg: load("background", th.background),
-                header: load("header", th.header),
-                go: ctx.load_texture("go", go_img, egui::TextureOptions::LINEAR),
-            });
-        }
-        self.tex.clone().unwrap()
-    }
-
-    fn content(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, tex: &Textures) {
-        let th = self.look.theme;
-        ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
-        // header: the logo-style title art, the subtitle and the direction chip
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                let hs = tex.header.size_vec2();
-                // leave room for the chip on the right: its real width (text + padding) and a gap
-                let chip_w = ui.painter().layout_no_wrap(self.look.chip.to_string(), black(12.5), Color32::WHITE).size().x + 24.0 + 28.0;
-                let w = (ui.available_width() - chip_w).clamp(240.0, 600.0);
-                ui.add(egui::Image::new((tex.header.id(), Vec2::new(w, w * hs.y / hs.x))));
-                // on a dark backing, so it stays readable over the bright parts of the art (sun, moon)
-                egui::Frame::new().fill(th.footer).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(10, 4)).show(ui, |ui| {
-                    ui.add(egui::Label::new(RichText::new(self.look.subtitle).font(semibold(14.5)).color(th.subtitle)).wrap());
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = 12.0;
+                    if m3::rail_item(ui, icon::SWAP, "Convert", self.page == Page::Convert).on_hover_text("Move saves between consoles and emulators").clicked() {
+                        go_to = Some(Page::Convert);
+                    }
+                    if m3::rail_item(ui, icon::PICTURE, "Saves", self.page == Page::Saves).on_hover_text("See what is inside your saves").clicked() {
+                        go_to = Some(Page::Saves);
+                    }
                 });
             });
-            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                let (fill, line, text) = th.chip;
-                egui::Frame::new()
-                    .fill(fill)
-                    .stroke(Stroke::new(1.5, line))
-                    .corner_radius(CornerRadius::same(12))
-                    .inner_margin(Margin::symmetric(12, 4))
-                    .show(ui, |ui| ui.label(RichText::new(self.look.chip).font(black(12.5)).color(text)));
+        if let Some(p) = go_to {
+            self.page = p;
+        }
+
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(s.surface).inner_margin(Margin { left: 4, right: 4, top: 0, bottom: 0 })).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                // the content: centered, at most 960 wide, with 24 dp margins
+                let max = 960.0;
+                let w = ui.available_width();
+                let inner = (w.min(max) - 40.0).max(300.0);
+                let side = ((w - inner) / 2.0).max(0.0);
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(side);
+                    ui.vertical(|ui| {
+                        ui.set_width(inner);
+                        match self.page {
+                            Page::Convert => self.convert_page(ui, &ctx),
+                            Page::Saves => {
+                                let sources = self.save_sources();
+                                self.viewer.ui(ui, &sources, &mut self.dialogs);
+                            }
+                        }
+                        ui.add_space(24.0);
+                    });
+                });
             });
         });
-        ui.add_space(6.0);
+    }
+
+    /// An M3 "exposed dropdown menu": a label, and an outlined field that opens the list.
+    fn dropdown(ui: &mut egui::Ui, id: &str, label: &str, value: &mut usize, choices: &[&str], width: f32, enabled: bool) {
+        let s = m3::scheme(ui.ctx());
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.label(RichText::new(label).font(m3::label_medium()).color(s.on_surface_variant));
+            let shown = choices.get(*value).copied().unwrap_or("");
+            ui.add_enabled_ui(enabled, |ui| {
+                let v = ui.visuals_mut();
+                for wv in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+                    wv.corner_radius = CornerRadius::same(m3::XS);
+                    wv.expansion = 0.0;
+                }
+                v.widgets.inactive.weak_bg_fill = s.surface_container_highest;
+                v.widgets.inactive.bg_stroke = Stroke::new(1.0, s.outline);
+                v.widgets.hovered.weak_bg_fill = m3::blend(s.surface_container_highest, s.on_surface, m3::HOVER);
+                v.widgets.hovered.bg_stroke = Stroke::new(1.0, s.on_surface);
+                v.widgets.open.weak_bg_fill = s.surface_container_highest;
+                v.widgets.open.bg_stroke = Stroke::new(2.0, s.primary);
+                v.widgets.active.bg_stroke = Stroke::new(2.0, s.primary);
+                v.window_fill = s.surface_container;
+                v.window_stroke = Stroke::NONE;
+                v.selection.bg_fill = s.secondary_container;
+                ui.spacing_mut().interact_size.y = 48.0;
+                ui.spacing_mut().button_padding = Vec2::new(14.0, 12.0);
+                egui::ComboBox::from_id_salt(id)
+                    .width(width)
+                    .height(600.0)
+                    .selected_text(RichText::new(shown).font(m3::body_large()).color(s.on_surface))
+                    .show_ui(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.spacing_mut().interact_size.y = 30.0;
+                        ui.spacing_mut().button_padding = Vec2::new(12.0, 5.0);
+                        let v = ui.visuals_mut();
+                        v.selection.bg_fill = s.secondary_container;
+                        v.selection.stroke = Stroke::new(1.0, s.on_secondary_container);
+                        v.widgets.hovered.weak_bg_fill = m3::blend(s.surface_container, s.on_surface, m3::HOVER);
+                        v.widgets.hovered.bg_stroke = Stroke::NONE;
+                        v.widgets.inactive.bg_stroke = Stroke::NONE;
+                        for (k, c) in choices.iter().enumerate() {
+                            ui.selectable_value(value, k, RichText::new(*c).font(m3::body_large()));
+                        }
+                    });
+            });
+        });
+    }
+
+    fn convert_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let s = m3::scheme(ctx);
+        ui.spacing_mut().item_spacing = Vec2::new(8.0, 16.0);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            m3::text(ui, "Convert", m3::headline_small(), s.on_surface);
+            m3::text(ui, self.look.subtitle, m3::body_medium(), s.on_surface_variant);
+        });
 
         if let Some((t, x, warn)) = self.look.banner {
-            let (fill, line, title, text) = if warn {
-                (Color32::from_rgba_unmultiplied(0x2A, 0x1A, 0x08, 230), Color32::from_rgb(0xFF, 0xB1, 0x3D), WARN_TITLE, WARN_TEXT)
-            } else {
-                (Color32::from_rgba_unmultiplied(0x06, 0x26, 0x22, 230), Color32::from_rgb(0x19, 0xE6, 0xC1), Color32::from_rgb(0x6D, 0xF5, 0xD2), Color32::from_rgb(0xD8, 0xF5, 0xEE))
-            };
-            egui::Frame::new()
-                .fill(fill)
-                .stroke(Stroke::new(1.5, line))
-                .corner_radius(CornerRadius::same(12))
-                .inner_margin(Margin::symmetric(16, 12))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    ui.label(RichText::new(t).font(black(14.5)).color(title));
-                    ui.add(egui::Label::new(RichText::new(x).size(13.0).color(text)).wrap());
-                });
+            m3::banner(ui, if warn { Tone::Warning } else { Tone::Success }, t, x);
         }
 
         // the route: from ➜ to, two dropdowns and a swap button
         if let Some((title, hint, choices)) = self.look.route.clone() {
             let (mut from, mut to) = self.conv.route();
             let (old_from, old_to) = (from, to);
-            egui::Frame::new()
-                .fill(th.card)
-                .stroke(Stroke::new(1.5, th.card_line))
-                .corner_radius(CornerRadius::same(16))
-                .inner_margin(Margin::symmetric(16, 12))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    ui.label(RichText::new(title).font(black(15.5)).color(Color32::WHITE));
-                    ui.add(egui::Label::new(RichText::new(hint).size(13.0).color(th.hint)).wrap());
-                    ui.add_space(6.0);
-                    let busy = self.busy();
-                    ui.horizontal(|ui| {
-                        let swap_w = 44.0;
-                        let w = ((ui.available_width() - swap_w - 4.0 * ui.spacing().item_spacing.x) / 2.0).max(120.0);
-                        let pick = |ui: &mut egui::Ui, id: &str, label: &str, value: &mut usize| {
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(label).font(semibold(13.0)).color(th.hint));
-                                let shown = choices.get(*value).copied().unwrap_or("");
-                                ui.add_enabled_ui(!busy, |ui| {
-                                    let v = ui.visuals_mut();
-                                    for wv in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-                                        wv.weak_bg_fill = th.field;
-                                        wv.bg_fill = th.field;
-                                        wv.corner_radius = CornerRadius::same(9);
-                                    }
-                                    v.widgets.inactive.bg_stroke = Stroke::new(1.5, th.field_line);
-                                    v.widgets.hovered.bg_stroke = Stroke::new(1.5, th.button_line);
-                                    v.widgets.open.bg_stroke = Stroke::new(1.5, th.done_line);
-                                    v.window_fill = Color32::from_rgb(0x12, 0x0A, 0x20);
-                                    v.window_stroke = Stroke::new(1.5, th.card_line);
-                                    v.selection.bg_fill = th.done_badge;
-                                    ui.spacing_mut().interact_size.y = 34.0;
-                                    egui::ComboBox::from_id_salt(id)
-                                        .width(w)
-                                        .height(560.0)
-                                        .selected_text(RichText::new(shown).font(semibold(14.5)).color(Color32::WHITE))
-                                        .show_ui(ui, |ui| {
-                                            // 18 choices: tight rows, so the whole list fits above the footer without scrolling
-                                            ui.spacing_mut().item_spacing.y = 0.0;
-                                            ui.spacing_mut().interact_size.y = 20.0;
-                                            ui.spacing_mut().button_padding.y = 0.0;
-                                            let v = ui.visuals_mut();
-                                            v.selection.bg_fill = th.done_badge;
-                                            v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-                                            v.widgets.hovered.weak_bg_fill = th.button;
-                                            v.widgets.hovered.bg_stroke = Stroke::new(1.0, th.button_line);
-                                            for (k, c) in choices.iter().enumerate() {
-                                                ui.selectable_value(value, k, RichText::new(*c).font(semibold(14.0)));
-                                            }
-                                        });
-                                });
-                            });
-                        };
-                        pick(ui, "route-from", "From", &mut from);
-                        ui.vertical(|ui| {
-                            ui.add_space(20.0);
-                            let b = egui::Button::new(RichText::new("⇄").font(black(18.0)).color(Color32::WHITE))
-                                .fill(th.button)
-                                .stroke(Stroke::new(1.5, th.button_line))
-                                .corner_radius(CornerRadius::same(9))
-                                .min_size(Vec2::new(swap_w, 34.0));
-                            if ui.add_enabled(!busy, b).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Swap From and To").clicked() {
-                                std::mem::swap(&mut from, &mut to);
-                            }
-                        });
-                        pick(ui, "route-to", "To", &mut to);
+            let busy = self.busy();
+            m3::card(ui, CardKind::Elevated, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                m3::text(ui, title, m3::title_medium(), s.on_surface);
+                m3::text(ui, hint, m3::body_small(), s.on_surface_variant);
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    let swap_w = 40.0;
+                    let gap = ui.spacing().item_spacing.x;
+                    let w = ((ui.available_width() - swap_w - 4.0 * gap - 8.0) / 2.0).max(140.0);
+                    Self::dropdown(ui, "route-from", "From", &mut from, &choices, w, !busy);
+                    ui.vertical(|ui| {
+                        ui.add_space(26.0);
+                        if m3::icon_button(ui, IconButtonKind::Tonal, icon::SWAP, "Swap From and To", !busy).clicked() {
+                            std::mem::swap(&mut from, &mut to);
+                        }
                     });
+                    Self::dropdown(ui, "route-to", "To", &mut to, &choices, w, !busy);
                 });
+            });
             if (from, to) != (old_from, old_to) {
                 self.conv.set_route(from, to);
                 self.outcome = None;
@@ -970,34 +1039,14 @@ impl<C: Converter> Shell<C> {
         for (k, (title, hint, choices)) in options.iter().enumerate() {
             let picked = self.conv.option(k);
             let mut clicked: Option<usize> = None;
-            egui::Frame::new()
-                .fill(th.card)
-                .stroke(Stroke::new(1.5, th.card_line))
-                .corner_radius(CornerRadius::same(16))
-                .inner_margin(Margin::symmetric(16, 12))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    ui.label(RichText::new(*title).font(black(15.5)).color(Color32::WHITE));
-                    ui.add(egui::Label::new(RichText::new(*hint).size(13.0).color(th.hint)).wrap());
-                    ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        for (c, label) in choices.iter().enumerate() {
-                            let on = c == picked;
-                            let text = RichText::new(format!("{}  {}", if on { "●" } else { "○" }, label))
-                                .font(semibold(13.5))
-                                .color(if on { Color32::WHITE } else { th.hint });
-                            let b = egui::Button::new(text)
-                                .fill(if on { th.done_badge } else { th.field })
-                                .stroke(Stroke::new(1.5, if on { th.done_line } else { th.field_line }))
-                                .corner_radius(CornerRadius::same(9))
-                                .min_size(Vec2::new(0.0, 32.0));
-                            if ui.add_enabled(!self.busy(), b).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                clicked = Some(c);
-                            }
-                        }
-                    });
-                });
+            let busy = self.busy();
+            m3::card(ui, CardKind::Elevated, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                m3::text(ui, *title, m3::title_medium(), s.on_surface);
+                m3::text(ui, *hint, m3::body_small(), s.on_surface_variant);
+                ui.add_space(8.0);
+                clicked = m3::segmented(ui, choices, picked, !busy);
+            });
             if let Some(c) = clicked {
                 self.conv.set_option(k, c);
             }
@@ -1006,172 +1055,169 @@ impl<C: Converter> Shell<C> {
         // steps
         let values = self.conv.values();
         let steps = self.look.steps.clone();
-        for (i, (title, hint)) in steps.iter().enumerate() {
-            let value = values.get(i).cloned().unwrap_or_default();
-            let done = !value.is_empty();
-            let mut clicked = false;
-            egui::Frame::new()
-                .fill(th.card)
-                .stroke(Stroke::new(if done { 2.0 } else { 1.5 }, if done { th.done_line } else { th.card_line }))
-                .corner_radius(CornerRadius::same(16))
-                .inner_margin(Margin::symmetric(16, 14))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal_top(|ui| {
-                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(32.0), egui::Sense::hover());
-                        ui.painter().circle(rect.center(), 16.0, if done { th.done_badge } else { th.badge }, Stroke::new(1.5, Color32::from_white_alpha(70)));
-                        ui.painter().text(
-                            rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            if done { "✓".to_string() } else { (i + 1).to_string() },
-                            black(15.0),
-                            Color32::WHITE,
+        let mut chose: Option<usize> = None;
+        let mut view: Option<String> = None;
+        if !steps.is_empty() {
+            let ready = values.iter().filter(|v| !v.is_empty()).count();
+            let busy = self.busy();
+            m3::card(ui, CardKind::Elevated, |ui| {
+                ui.spacing_mut().item_spacing.y = 12.0;
+                ui.horizontal(|ui| {
+                    m3::text(ui, "Your files", m3::title_medium(), s.on_surface);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let all = ready == steps.len();
+                        m3::chip(
+                            ui,
+                            Some(if all { icon::CHECK } else { icon::LIST }),
+                            &format!("{} of {} ready", ready, steps.len()),
+                            Some(if all { s.success_container } else { s.surface_container_highest }),
+                            Some(if all { s.on_success_container } else { s.on_surface_variant }),
+                            false,
                         );
-                        ui.add_space(6.0);
+                    });
+                });
+                for (i, (title, hint)) in steps.iter().enumerate() {
+                    let value = values.get(i).cloned().unwrap_or_default();
+                    let done = !value.is_empty();
+                    if i > 0 {
+                        m3::divider(ui);
+                    }
+                    ui.horizontal_top(|ui| {
+                        // the step's number, or a check mark once it is chosen
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(32.0), egui::Sense::hover());
+                        if done {
+                            ui.painter().circle_filled(rect.center(), 16.0, s.primary);
+                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icon::CHECK, m3::icon_font(16.0), s.on_primary);
+                        } else {
+                            ui.painter().circle(rect.center(), 15.5, Color32::TRANSPARENT, Stroke::new(1.5, s.outline));
+                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, (i + 1).to_string(), m3::title_small(), s.on_surface_variant);
+                        }
+                        ui.add_space(8.0);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
-                            ui.label(RichText::new(title.as_str()).font(black(15.5)).color(Color32::WHITE));
-                            ui.add(egui::Label::new(RichText::new(hint.as_str()).size(13.0).color(th.hint)).wrap());
-                            ui.add_space(4.0);
+                            m3::text(ui, title.as_str(), m3::title_small(), s.on_surface);
+                            m3::text(ui, hint.as_str(), m3::body_small(), s.on_surface_variant);
+                            ui.add_space(6.0);
                             ui.horizontal(|ui| {
-                                let bw = 100.0;
-                                let w = ui.available_width() - bw - 8.0;
-                                let mut shown = if done { value.clone() } else { "Not chosen yet".to_string() };
+                                let can_view = done && self.conv.viewable(i);
+                                let reserve = 132.0 + if can_view { 48.0 } else { 0.0 };
+                                let w = (ui.available_width() - reserve).max(120.0);
+                                let shown = if done { value.clone() } else { "Not chosen yet".to_string() };
+                                let is_dir = Path::new(&value).is_dir();
                                 egui::Frame::new()
-                                    .fill(th.field)
-                                    .stroke(Stroke::new(1.0, th.field_line))
-                                    .corner_radius(CornerRadius::same(9))
-                                    .inner_margin(Margin::symmetric(10, 7))
+                                    .stroke(Stroke::new(1.0, if done { s.outline } else { s.outline_variant }))
+                                    .corner_radius(CornerRadius::same(m3::XS))
+                                    .inner_margin(Margin::symmetric(12, 10))
                                     .show(ui, |ui| {
-                                        ui.set_width(w - 20.0);
-                                        ui.add(
-                                            egui::TextEdit::singleline(&mut shown)
-                                                .interactive(false)
-                                                .frame(egui::Frame::NONE)
-                                                .desired_width(w - 20.0)
-                                                .text_color(if done { Color32::from_rgb(0xF2, 0xF2, 0xF8) } else { Color32::from_white_alpha(110) }),
-                                        )
-                                        .on_hover_text(&value);
+                                        ui.set_width(w - 24.0);
+                                        ui.horizontal(|ui| {
+                                            m3::glyph(ui, if is_dir { icon::FOLDER } else { icon::FILE }, 16.0, if done { s.primary } else { s.on_surface_variant });
+                                            ui.add(
+                                                egui::Label::new(RichText::new(&shown).font(m3::body_medium()).color(if done { s.on_surface } else { m3::alpha(s.on_surface_variant, 0.7) }))
+                                                    .truncate(),
+                                            )
+                                            .on_hover_text(if done { value.as_str() } else { "Press Choose… to pick it" });
+                                        });
                                     });
-                                let b = egui::Button::new(RichText::new("Choose...").font(semibold(13.5)).color(Color32::WHITE))
-                                    .fill(th.button)
-                                    .stroke(Stroke::new(1.5, th.button_line))
-                                    .corner_radius(CornerRadius::same(9))
-                                    .min_size(Vec2::new(bw, 34.0));
-                                if ui.add_enabled(!self.busy(), b).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                    clicked = true;
+                                if m3::button(ui, ButtonKind::Tonal, Some(icon::FOLDER_OPEN), "Choose…", !busy).clicked() {
+                                    chose = Some(i);
+                                }
+                                if can_view && m3::icon_button(ui, IconButtonKind::Standard, icon::PICTURE, "See what is inside these saves", true).clicked() {
+                                    view = Some(value.clone());
                                 }
                             });
                         });
                     });
-                });
-            if clicked {
-                self.conv.choose(i, &mut self.dialogs);
-            }
+                }
+            });
+        }
+        if let Some(i) = chose {
+            self.conv.choose(i, &mut self.dialogs);
+        }
+        if let Some(p) = view {
+            self.show_saves(&p, ctx);
         }
 
-        // convert: a big gradient button
-        ui.add_space(2.0);
-        let label = if self.busy() { "Converting..." } else { self.look.go_text };
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), egui::Sense::click());
-        let tint = if self.busy() {
-            Color32::from_gray(120)
-        } else if resp.is_pointer_button_down_on() {
-            Color32::from_gray(210)
-        } else {
-            Color32::WHITE
-        };
-        ui.painter().rect_filled(rect.translate(Vec2::new(0.0, 4.0)), CornerRadius::same(14), Color32::from_black_alpha(90));
-        ui.painter().add(
-            egui::epaint::RectShape::new(rect, CornerRadius::same(14), tint, Stroke::new(2.0, Color32::from_white_alpha(90)), egui::StrokeKind::Inside)
-                .with_texture(tex.go.id(), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0))),
-        );
-        if resp.hovered() && !self.busy() {
-            ui.painter().rect_filled(rect, CornerRadius::same(14), Color32::from_white_alpha(28));
-        }
-        ui.painter().text(rect.center() + Vec2::new(1.5, 2.0), egui::Align2::CENTER_CENTER, label, black(19.0), Color32::from_black_alpha(110));
-        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, black(19.0), Color32::WHITE);
-        let resp = resp.on_hover_cursor(if self.busy() { egui::CursorIcon::Default } else { egui::CursorIcon::PointingHand });
-        if resp.clicked() && !self.busy() {
+        // convert
+        let busy = self.busy();
+        let label = if busy { "Converting…" } else { self.look.go_text };
+        if m3::button_sized(ui, ButtonKind::Hero, Some(if busy { icon::SYNC } else { icon::PLAY }), label, !busy, ui.available_width()).clicked() {
             self.start(ctx);
         }
-        if self.busy() {
-            ui.horizontal(|ui| {
-                ui.add(egui::Spinner::new().size(16.0).color(th.go.0));
-                ui.label(RichText::new("Converting, please wait...").font(semibold(13.5)).color(Color32::WHITE));
+        if busy {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                m3::linear_progress(ui, None, None);
+                m3::text(ui, "Converting and checking every save, please wait…", m3::body_small(), s.on_surface_variant);
             });
         }
 
         // result
         let mut open = false;
+        let mut view_result = false;
         let mut result_rect: Option<egui::Rect> = None;
         if let Some(o) = &self.outcome {
-            let (bg, line) = match o {
-                Outcome::Ok { .. } => (Color32::from_rgba_unmultiplied(0x0A, 0x2A, 0x22, 235), Color32::from_rgb(0x19, 0xE6, 0xC1)),
-                Outcome::Err(_) => (Color32::from_rgba_unmultiplied(0x30, 0x0C, 0x16, 235), Color32::from_rgb(0xFF, 0x5A, 0x7A)),
-            };
-            let card = egui::Frame::new().fill(bg).stroke(Stroke::new(2.0, line)).corner_radius(CornerRadius::same(16)).inner_margin(Margin::symmetric(18, 14)).show(
-                ui,
-                |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    match o {
-                        Outcome::Ok { title, path, next } => {
-                            ui.label(RichText::new(title).font(black(18.0)).color(Color32::from_rgb(0x6D, 0xF5, 0xD2)));
-                            ui.add(egui::Label::new(RichText::new(path).size(13.5).color(Color32::WHITE)).wrap().selectable(true));
-                            for (t, strong, color) in next {
-                                let mut r = RichText::new(t).size(13.5).color(color.unwrap_or(Color32::from_rgb(0xC8, 0xE8, 0xDF)));
-                                if *strong {
-                                    r = r.font(semibold(13.5)).color(color.unwrap_or(Color32::WHITE));
-                                }
-                                ui.add(egui::Label::new(r).wrap());
-                            }
-                            let b = egui::Button::new(RichText::new("Open folder").font(semibold(13.5)).color(Color32::WHITE))
-                                .fill(Color32::from_rgba_unmultiplied(0x19, 0xE6, 0xC1, 50))
-                                .stroke(Stroke::new(1.5, Color32::from_rgb(0x19, 0xE6, 0xC1)))
-                                .corner_radius(CornerRadius::same(9))
-                                .min_size(Vec2::new(116.0, 34.0));
-                            if ui.add(b).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            let ok = matches!(o, Outcome::Ok { .. });
+            let (bg, fg, ic) = m3::tone_colors(&s, if ok { Tone::Success } else { Tone::Error });
+            let card = egui::Frame::new().fill(bg).corner_radius(CornerRadius::same(m3::LG)).inner_margin(Margin::same(20)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 8.0;
+                ui.horizontal(|ui| {
+                    m3::glyph(ui, ic, 22.0, fg);
+                    let title = match o {
+                        Outcome::Ok { title, .. } => title.trim_start_matches('✓').trim().to_string(),
+                        Outcome::Err(_) => "Couldn't convert".to_string(),
+                    };
+                    ui.label(RichText::new(title).font(m3::title_large()).color(fg));
+                });
+                match o {
+                    Outcome::Ok { path, next, .. } => {
+                        ui.add(egui::Label::new(RichText::new(path).font(m3::body_medium()).color(fg)).wrap().selectable(true));
+                        for (t, strong, color) in next {
+                            let font = if *strong { m3::title_small() } else { m3::body_medium() };
+                            ui.add(egui::Label::new(RichText::new(t).font(font).color(color.unwrap_or(fg))).wrap());
+                        }
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            if m3::button(ui, ButtonKind::Filled, Some(icon::FOLDER_OPEN), "Open folder", true).clicked() {
                                 open = true;
                             }
-                        }
-                        Outcome::Err(e) => {
-                            ui.label(RichText::new("Couldn't convert").font(black(18.0)).color(ERR_TEXT));
-                            ui.add(egui::Label::new(RichText::new(e).size(13.5).color(Color32::WHITE)).wrap().selectable(true));
-                        }
+                            let can_view = self.out_path.as_ref().map(|p| p.exists()).unwrap_or(false);
+                            if can_view && m3::button(ui, ButtonKind::Outlined, Some(icon::PICTURE), "View the result", true).on_hover_text("See what is inside the saves that were made").clicked() {
+                                view_result = true;
+                            }
+                        });
                     }
-                },
-            );
+                    Outcome::Err(e) => {
+                        ui.add(egui::Label::new(RichText::new(e).font(m3::body_medium()).color(fg)).wrap().selectable(true));
+                    }
+                }
+            });
             result_rect = Some(card.response.rect);
         }
         if open {
             self.open_folder();
         }
+        if view_result {
+            if let Some(p) = self.out_path.clone() {
+                self.show_saves(&norm(&p), ctx);
+            }
+        }
 
         // details
-        let toggle = if self.show_log { "Hide details ▴" } else { "Show details ▾" };
-        let r = egui::Frame::new()
-            .fill(th.footer)
-            .corner_radius(CornerRadius::same(10))
-            .inner_margin(Margin::symmetric(10, 3))
-            .show(ui, |ui| ui.add(egui::Label::new(RichText::new(toggle).font(semibold(13.5)).color(th.link)).sense(egui::Sense::click())))
-            .inner;
-        if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        let (ic, toggle) = if self.show_log { (icon::CHEVRON_UP, "Hide details") } else { (icon::CHEVRON_DOWN, "Show details") };
+        if m3::button(ui, ButtonKind::Text, Some(ic), toggle, true).clicked() {
             self.show_log = !self.show_log;
         }
         if self.show_log {
-            egui::Frame::new()
-                .fill(Color32::from_rgba_unmultiplied(4, 2, 12, 225))
-                .stroke(Stroke::new(1.0, th.card_line))
-                .corner_radius(CornerRadius::same(12))
-                .inner_margin(Margin::same(10))
-                .show(ui, |ui| {
+            egui::Frame::new().fill(s.surface_container_lowest).stroke(Stroke::new(1.0, s.outline_variant)).corner_radius(CornerRadius::same(m3::MD)).inner_margin(Margin::same(12)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                egui::ScrollArea::vertical().id_salt("log").max_height(260.0).stick_to_bottom(true).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    egui::ScrollArea::vertical().id_salt("log").max_height(260.0).stick_to_bottom(true).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.add(egui::Label::new(RichText::new(&self.log).monospace().size(12.5).color(Color32::from_rgb(0xD8, 0xDE, 0xEA))).wrap());
-                    });
+                    let text = if self.log.is_empty() { "Nothing yet: the log of the next conversion shows up here." } else { self.log.as_str() };
+                    ui.add(egui::Label::new(RichText::new(text).monospace().size(12.5).color(s.on_surface_variant)).wrap());
                 });
+            });
         }
         // last, so the window's own scroll area takes it (not the log's, which is inside it)
         if let Some(rect) = result_rect.filter(|_| self.scroll_to_result > 0) {
@@ -1180,48 +1226,6 @@ impl<C: Converter> Shell<C> {
             ui.ctx().request_repaint();
         }
     }
-}
-
-#[derive(Clone)]
-struct Textures {
-    bg: egui::TextureHandle,
-    header: egui::TextureHandle,
-    go: egui::TextureHandle,
-}
-
-/// Paints `tex` so it fills `rect` (cropping, never stretching), keeping the bottom of the picture.
-fn paint_cover(p: &egui::Painter, tex: &egui::TextureHandle, rect: egui::Rect) {
-    let s = tex.size_vec2();
-    let (ia, ra) = (s.x / s.y, rect.width() / rect.height().max(1.0));
-    let uv = if ra > ia {
-        let v = ia / ra; // crop top and bottom, keep the bottom (horizon, palms)
-        egui::Rect::from_min_max(egui::pos2(0.0, 1.0 - v), egui::pos2(1.0, 1.0))
-    } else {
-        let f = ra / ia; // crop the sides evenly
-        egui::Rect::from_min_max(egui::pos2((1.0 - f) / 2.0, 0.0), egui::pos2((1.0 + f) / 2.0, 1.0))
-    };
-    p.image(tex.id(), rect, uv, Color32::WHITE);
-}
-
-fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
-    let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
-    Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
-}
-
-/// Decodes a PNG (8-bit RGB or RGBA) embedded in the app.
-fn decode_png(bytes: &[u8]) -> Option<egui::ColorImage> {
-    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
-    dec.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
-    let mut r = dec.read_info().ok()?;
-    let mut buf = vec![0u8; r.output_buffer_size()?];
-    let info = r.next_frame(&mut buf).ok()?;
-    let data = &buf[..info.buffer_size()];
-    let rgba: Vec<u8> = match info.color_type {
-        png::ColorType::Rgba => data.to_vec(),
-        png::ColorType::GrayscaleAlpha => data.chunks_exact(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
-        _ => return None,
-    };
-    Some(egui::ColorImage::from_rgba_unmultiplied([info.width as usize, info.height as usize], &rgba))
 }
 
 impl<C: Converter> eframe::App for Shell<C> {
@@ -1237,11 +1241,12 @@ impl<C: Converter> eframe::App for Shell<C> {
 pub fn run<C: Converter + 'static>(conv: C) -> eframe::Result {
     let look = conv.look();
     let title = look.window_title;
+    let dark = Settings::load("settings-ui.json").get("theme") != "light";
     eframe::run_native(
         title,
         options(title, look.icon),
         Box::new(move |cc| {
-            setup(&cc.egui_ctx);
+            setup(&cc.egui_ctx, dark);
             Ok(Box::new(Shell::new(conv)))
         }),
     )
@@ -1250,30 +1255,37 @@ pub fn run<C: Converter + 'static>(conv: C) -> eframe::Result {
 // ---------------------------------------------------------------------------------------------
 // Setup: fonts and colors
 // ---------------------------------------------------------------------------------------------
-pub fn setup(ctx: &egui::Context) {
+pub fn setup(ctx: &egui::Context, dark: bool) {
     let mut fonts = FontDefinitions::default();
     let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
-    let mut add = |name: &str, file: &str, family: FontFamily, first: bool| {
-        if let Ok(bytes) = std::fs::read(windir.join("Fonts").join(file)) {
-            fonts.font_data.insert(name.to_string(), Arc::new(FontData::from_owned(bytes)));
-            let fam = fonts.families.entry(family).or_default();
-            if first {
-                fam.insert(0, name.to_string());
-            } else {
-                fam.push(name.to_string());
+    let mut add = |name: &str, files: &[&str], family: FontFamily, first: bool| -> bool {
+        for file in files {
+            if let Ok(bytes) = std::fs::read(windir.join("Fonts").join(file)) {
+                fonts.font_data.insert(name.to_string(), Arc::new(FontData::from_owned(bytes)));
+                let fam = fonts.families.entry(family).or_default();
+                if first {
+                    fam.insert(0, name.to_string());
+                } else {
+                    fam.push(name.to_string());
+                }
+                return true;
             }
         }
+        false
     };
-    add("segoe", "segoeui.ttf", FontFamily::Proportional, true);
-    add("segoe-semibold", "seguisb.ttf", FontFamily::Name("semibold".into()), false);
-    add("arial-black", "ariblk.ttf", FontFamily::Name("black".into()), false);
-    add("segoe-symbol", "seguisym.ttf", FontFamily::Proportional, false);
-    add("cascadia", "CascadiaMono.ttf", FontFamily::Monospace, true);
-    add("segoe-symbol-mono", "seguisym.ttf", FontFamily::Monospace, false);
+    add("segoe", &["segoeui.ttf"], FontFamily::Proportional, true);
+    add("segoe-semibold", &["seguisb.ttf"], FontFamily::Name("semibold".into()), false);
+    add("segoe-bold", &["segoeuib.ttf", "ariblk.ttf"], FontFamily::Name("black".into()), false);
+    add("segoe-symbol", &["seguisym.ttf"], FontFamily::Proportional, false);
+    add("segoe-emoji", &["seguiemj.ttf"], FontFamily::Proportional, false);
+    add("cascadia", &["CascadiaMono.ttf", "consola.ttf"], FontFamily::Monospace, true);
+    add("segoe-symbol-mono", &["seguisym.ttf"], FontFamily::Monospace, false);
+    // icons: Segoe Fluent Icons (Windows 11), else Segoe MDL2 Assets (Windows 10)
+    add("icons", &["SegoeIcons.ttf", "segmdl2.ttf"], FontFamily::Name("icons".into()), false);
     {
-        // the "semibold" family: Segoe UI Semibold, then the normal fonts as fallback (✓, ⚠, ➜ ...)
+        // the "semibold", "black" and "icons" families: the normal fonts as fallback (✓, ⚠, ➜ ...)
         let regular = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-        for family in ["semibold", "black"] {
+        for family in ["semibold", "black", "icons"] {
             let fam = fonts.families.entry(FontFamily::Name(family.into())).or_default();
             for f in &regular {
                 if !fam.contains(f) {
@@ -1283,17 +1295,11 @@ pub fn setup(ctx: &egui::Context) {
         }
     }
     ctx.set_fonts(fonts);
-
-    let mut v = egui::Visuals::dark();
-    v.panel_fill = BG;
-    v.window_fill = CARD;
-    v.extreme_bg_color = FIELD;
-    v.override_text_color = Some(TEXT);
-    v.selection.bg_fill = Color32::from_rgb(0x3B, 0x6F, 0xF5);
-    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(0x22, 0x29, 0x36);
-    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x2A, 0x32, 0x42);
-    v.widgets.active.weak_bg_fill = Color32::from_rgb(0x1D, 0x23, 0x2E);
-    ctx.set_visuals(v);
+    m3::set_scheme(ctx, dark);
+    ctx.all_styles_mut(|st| {
+        st.spacing.scroll = egui::style::ScrollStyle::floating();
+        st.spacing.button_padding = Vec2::new(12.0, 6.0);
+    });
 }
 
 /// Native window options shared by both apps.
@@ -1304,8 +1310,8 @@ pub fn options(title: &str, icon: &[u8]) -> eframe::NativeOptions {
     eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title)
-            .with_inner_size(match tall { Some(h) => [860.0, h], None => [840.0, 760.0] })
-            .with_min_inner_size([720.0, 520.0])
+            .with_inner_size(match tall { Some(h) => [1040.0, h], None => [1040.0, 800.0] })
+            .with_min_inner_size([780.0, 560.0])
             .with_drag_and_drop(true)
             .with_icon(egui::IconData { rgba: icon.to_vec(), width: 64, height: 64 }),
         ..Default::default()
