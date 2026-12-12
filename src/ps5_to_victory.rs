@@ -332,6 +332,13 @@ fn install_direct(folder: &Path, slots: &[(String, Vec<u8>)], emu: Emu, log: Log
 /// The whole conversion. target: where to save (a folder, or a .zip name); emu: any emulator (for the direct
 /// ones: their data folder; the saves are put straight into it).
 pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome> {
+    let (slots, skipped) = convert_ps5(ps5_path, log)?;
+    deliver(slots, skipped, target, emu, "PS5", log)
+}
+
+/// Every PS5 story save in `ps5_path` made into an Xbox save (name, Xbox save bytes), each one decrypted again
+/// and checked; the names of the ones that couldn't be converted.
+pub fn convert_ps5(ps5_path: &Path, log: Log) -> Result<(Vec<(String, Vec<u8>)>, Vec<String>)> {
     let p: Params = params::load(log)?;
     log(&format!("Reading PS5 save: {}", ps5_path.to_string_lossy()));
     let (ps5, notes) = read_ps5_saves(ps5_path)?;
@@ -369,7 +376,7 @@ pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome
         log("\nNote: if a save was skipped but works on your PS5, please open an issue on GitHub.");
     }
     log("");
-    deliver(slots, skipped, target, emu, "PS5", log)
+    Ok((slots, skipped))
 }
 
 /// The saves already in a direct emulator's folder must read with this tool's layout (folder name = name +

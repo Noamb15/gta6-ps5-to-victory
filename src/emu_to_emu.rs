@@ -11,6 +11,7 @@ use crate::ps5_to_victory::{self, Outcome};
 use crate::victory::{self, Emu};
 use crate::victory_to_ps5;
 use crate::{asav, Error, Log, Result};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Where `from`'s saves are read from: the chosen folder or zip, or else its save folder on this PC.
@@ -56,11 +57,19 @@ pub fn run(source: Option<&Path>, from: Emu, target: &Path, to: Emu, log: Log) -
     }
     let found = victory_to_ps5::read_victory_saves(Some(&src), log)?;
     log(&format!("  found {} story save(s)", found.len()));
+    let (slots, skipped) = check_saves(&p, &found, log)?;
+    let what = if from == Emu::Other { "emulator" } else { from.display() };
+    ps5_to_victory::deliver(slots, skipped, target, to, what, log)
+}
+
+/// Xbox-format story saves ({name: (where it came from, save bytes)}) checked in full: decrypted, unpacked and
+/// re-tagged, and each must come out the same. Returns the good ones (name, save bytes) and the skipped names.
+pub fn check_saves(p: &Params, found: &BTreeMap<String, (String, Vec<u8>)>, log: Log) -> Result<(Vec<(String, Vec<u8>)>, Vec<String>)> {
     log("");
     log("Checking:");
     let (mut slots, mut skipped) = (Vec::new(), Vec::new());
-    for (name, (desc, raw)) in &found {
-        match asav::convert(&p, raw, 2, 2) {
+    for (name, (desc, raw)) in found {
+        match asav::convert(p, raw, 2, 2) {
             Ok((f0, hdr)) => {
                 log(&format!("  {}  {}  OK  (from {})", name, ps5_to_victory::pad(&hdr.title, 32), desc));
                 slots.push((name.clone(), f0));
@@ -77,6 +86,14 @@ pub fn run(source: Option<&Path>, from: Emu, target: &Path, to: Emu, log: Log) -
         ));
     }
     log("");
-    let what = if from == Emu::Other { "emulator" } else { from.display() };
-    ps5_to_victory::deliver(slots, skipped, target, to, what, log)
+    Ok((slots, skipped))
+}
+
+/// `from`'s story saves (see run), checked, for the Xbox: (name, save bytes) and the skipped names.
+pub fn read_checked(source: Option<&Path>, from: Emu, log: Log) -> Result<(Vec<(String, Vec<u8>)>, Vec<String>)> {
+    let p: Params = params::load(log)?;
+    let src = source_path(source, from)?;
+    let found = victory_to_ps5::read_victory_saves(Some(&src), log)?;
+    log(&format!("  found {} story save(s)", found.len()));
+    check_saves(&p, &found, log)
 }

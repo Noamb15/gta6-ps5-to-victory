@@ -1,11 +1,13 @@
 //! GTA6-Save-to-Anything.exe: one window for every direction.
 //!
-//! "From" and "To" pick the two sides: the PS5, or any of the PC emulators (Victory, Mandy, VODKA, LarpCity,
+//! "From" and "To" pick the two sides: the PS5, an Xbox Series X|S (its cloud saves, through the Xbox app's
+//! sign-in on this PC), or any of the PC emulators (Victory, Mandy, VODKA, LarpCity,
 //! MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem, Darner, ReVIctory, ReVictory-RDNA3,
 //! kestrel-next, victory-rx580, Leila, or another build with the same save files). The steps follow the choice:
 //!   PS5 -> PC:  your decrypted PS5 save, then where it goes
 //!   PC -> PS5:  your PC saves (found by themselves), your decrypted PS5 save (the template), save as
 //!   PC -> PC:   your PC saves (found by themselves), then where they go
+//!   Xbox -> ...: the folder for the Xbox backup, then as above; ... -> Xbox: the saves, then that folder
 //! Victory gets a zip for F1 > IMPORT SAVE, Mandy a zip for Saves > Restore; every other emulator gets the
 //! saves straight into its save folder (after a backup, never while it runs).
 //! Command line (no window): GTA6-Save-to-Anything.exe <from> <to> ... (like gta6save.exe; the log is
@@ -18,10 +20,13 @@ mod ui;
 
 use gta6save::cli::{self, Side};
 use gta6save::victory::Emu;
+use gta6save::xbox;
 use gta6save::victory_to_ps5::{self, Console, Options, Pack};
 use std::path::{Path, PathBuf};
 use ui::{Color32, Converter, Dialogs, Done, Job, Look, Settings, Theme};
 
+const XBOX_READ_WARNING: &str = "Not tested with real GTA VI Xbox saves yet, and it uses Xbox Live in a way Microsoft doesn't officially support, so it may stop working. Downloading only READS your Xbox cloud saves: it never changes anything on your Xbox. Use it at your own risk.";
+const XBOX_SEND_WARNING: &str = "Not tested with real GTA VI Xbox saves yet, and it uses Xbox Live in a way Microsoft doesn't officially support. Sending REPLACES saves on your Xbox, and if something goes wrong your Xbox may not load them. All your Xbox cloud saves are backed up first: keep that zip. Use it at your own risk.";
 const APP_NAME: &str = "GTA VI Save to Anything";
 
 /// What each step asks for.
@@ -35,6 +40,8 @@ enum Step {
     SaveAs,
     /// where the saves go on the PC (a data folder, or where the import zip goes)
     PcDest,
+    /// the Xbox: the folder its cloud saves are backed up to (before a send, and on every download)
+    Xbox,
 }
 
 struct App {
@@ -44,13 +51,14 @@ struct App {
     source: String,
     out: String,
     dest: String,
+    xbox: String,
     opts: Options,
     settings: Settings,
 }
 
-/// The sides in the dropdowns' order: the PS5, then every emulator.
+/// The sides in the dropdowns' order: the PS5, the Xbox, then every emulator.
 fn sides() -> Vec<Side> {
-    std::iter::once(Side::Ps5).chain(Emu::ALL.into_iter().map(Side::Pc)).collect()
+    [Side::Ps5, Side::Xbox].into_iter().chain(Emu::ALL.into_iter().map(Side::Pc)).collect()
 }
 
 fn side_index(s: Side) -> usize {
@@ -58,10 +66,7 @@ fn side_index(s: Side) -> usize {
 }
 
 fn side_key(s: Side) -> &'static str {
-    match s {
-        Side::Ps5 => "ps5",
-        Side::Pc(e) => e.key(),
-    }
+    s.key()
 }
 
 /// The emulator's saves on this PC, as shown in step 1 (…\data\7952987A\saves), or "".
@@ -83,10 +88,14 @@ fn opts_from(settings: &Settings) -> Options {
 impl App {
     fn steps(&self) -> Vec<Step> {
         match (self.from, self.to) {
-            (Side::Ps5, Side::Ps5) => vec![],
+            (Side::Ps5, Side::Ps5) | (Side::Xbox, Side::Xbox) => vec![],
             (Side::Ps5, Side::Pc(_)) => vec![Step::Ps5, Step::PcDest],
             (Side::Pc(_), Side::Ps5) => vec![Step::PcSaves, Step::Ps5, Step::SaveAs],
             (Side::Pc(_), Side::Pc(_)) => vec![Step::PcSaves, Step::PcDest],
+            (Side::Xbox, Side::Pc(_)) => vec![Step::Xbox, Step::PcDest],
+            (Side::Xbox, Side::Ps5) => vec![Step::Xbox, Step::Ps5, Step::SaveAs],
+            (Side::Pc(_), Side::Xbox) => vec![Step::PcSaves, Step::Xbox],
+            (Side::Ps5, Side::Xbox) => vec![Step::Ps5, Step::Xbox],
         }
     }
 
@@ -96,6 +105,7 @@ impl App {
             Step::PcSaves => &self.source,
             Step::SaveAs => &self.out,
             Step::PcDest => &self.dest,
+            Step::Xbox => &self.xbox,
         }
     }
 
@@ -128,9 +138,13 @@ impl App {
     fn refill(&mut self) {
         self.source = match self.from {
             Side::Pc(e) => found_saves(e),
-            Side::Ps5 => String::new(),
+            Side::Ps5 | Side::Xbox => String::new(),
         };
         self.dest = self.dest_for();
+        self.xbox = match self.settings.get("xbox_dir") {
+            d if !d.is_empty() => d,
+            _ => ui::norm(&xbox::default_backup_dir()),
+        };
         self.settings.set("from", side_key(self.from));
         self.settings.set("to", side_key(self.to));
     }
@@ -243,8 +257,27 @@ impl App {
         true
     }
 
+    fn pick_xbox(&mut self, d: &mut Dialogs) -> bool {
+        let start = self.xbox.clone();
+        let _ = std::fs::create_dir_all(&start);
+        let Some(p) = d.folder(&format!("{}choose a folder for the backups of your Xbox cloud saves", self.step_of(Step::Xbox)), &start) else {
+            return false;
+        };
+        self.settings.set("xbox_dir", &p);
+        self.xbox = p;
+        true
+    }
+
     fn step_text(&self, s: Step) -> (String, String) {
         match (s, self.from, self.to) {
+            (Step::Xbox, Side::Xbox, _) => (
+                "Your Xbox cloud saves".into(),
+                "Sign in to the Xbox app on this PC with the account you play GTA VI on. On the Xbox: save, quit GTA VI and wait a minute for the cloud sync. Your cloud saves are downloaded and kept as a backup zip in this folder.".into(),
+            ),
+            (Step::Xbox, _, _) => (
+                "Send to your Xbox".into(),
+                "Uses the Xbox app's account on this PC. Quit GTA VI on the Xbox first. The saves replace the same slots there, so your Xbox needs a save in each slot you bring over. Your Xbox cloud saves are backed up to this folder first.".into(),
+            ),
             (Step::Ps5, Side::Ps5, _) => (
                 "Your decrypted PS5 save".into(),
                 "PPSA38500_saves_dec.zip, from Garlic Save Manager: BROWSE › ⋮ next to GTA VI › Export All Decrypted. No need to unzip it. You can also drop it on this window.".into(),
@@ -292,7 +325,7 @@ impl App {
                     e.data_hint()
                 ),
             ),
-            (Step::PcDest, _, Side::Ps5) | (Step::PcSaves, Side::Ps5, _) => (String::new(), String::new()),
+            (Step::PcDest, _, Side::Ps5 | Side::Xbox) | (Step::PcSaves, Side::Ps5 | Side::Xbox, _) => (String::new(), String::new()),
         }
     }
 }
@@ -315,15 +348,26 @@ impl Converter for App {
         Look {
             window_title: APP_NAME,
             title: "GTA VI Save to Anything",
-            subtitle: "Moves your GTA VI story saves between your PS5 and 15 PC emulators, or from one emulator to another.",
-            chip: "PS5 ⇄ 15 PC EMULATORS",
-            banner: None,
-            go_text: if self.to == Side::Ps5 { "Convert to PS5" } else { "Convert" },
+            subtitle: "Moves your GTA VI story saves between your PS5, your Xbox and 15 PC emulators, or from one emulator to another.",
+            chip: "PS5 ⇄ XBOX ⇄ 15 PC EMULATORS",
+            banner: if self.to == Side::Xbox {
+                Some(("Xbox support is BETA: experimental and untested", XBOX_SEND_WARNING, true))
+            } else if self.from == Side::Xbox {
+                Some(("Xbox support is BETA: experimental and untested", XBOX_READ_WARNING, true))
+            } else {
+                None
+            },
+            go_text: match self.to {
+                Side::Ps5 => "Convert to PS5",
+                Side::Xbox => "Send to Xbox",
+                Side::Pc(_) => "Convert",
+            },
             route: Some((
                 "Move saves",
-                "All the PC emulators run the same Xbox build and keep the same save files, so saves move between any of them.",
+                "The PC emulators run the Xbox Series build, so an Xbox and all of them keep the same save files.",
                 vec![
                     "PS5",
+                    "Xbox Series X|S (cloud saves, BETA)",
                     "Victory",
                     "Mandy (Leonida launcher)",
                     "VODKA",
@@ -375,6 +419,7 @@ impl Converter for App {
             Some(Step::PcSaves) => self.pick_source(d),
             Some(Step::SaveAs) => self.pick_save_as(d),
             Some(Step::PcDest) => self.pick_dest(d),
+            Some(Step::Xbox) => self.pick_xbox(d),
             None => false,
         }
     }
@@ -412,6 +457,12 @@ impl Converter for App {
         if self.from == Side::Ps5 && self.to == Side::Ps5 {
             return Some("Both sides are the PS5. Pick a PC emulator under From or To.".into());
         }
+        if self.from == Side::Xbox && self.to == Side::Xbox {
+            return Some("Both sides are the Xbox. Pick the PS5 or a PC emulator under From or To.".into());
+        }
+        if (self.from == Side::Xbox || self.to == Side::Xbox) && !xbox::app_installed() {
+            return Some("Install the Xbox app from the Microsoft Store and sign in with the account you play GTA VI on.".into());
+        }
         if self.from == self.to && self.from != Side::Pc(Emu::Other) {
             return Some("From and To are the same. Pick where the saves should go under To.".into());
         }
@@ -429,16 +480,41 @@ impl Converter for App {
                 (Step::PcDest, _, Side::Pc(Emu::Victory)) => format!("Choose where to save it: your game's Saves folder (step {n})."),
                 (Step::PcDest, _, Side::Pc(Emu::Mandy)) => format!("Choose where to save the zip for Mandy (step {n})."),
                 (Step::PcDest, _, Side::Pc(e)) => format!("Choose {}'s data folder (step {n}). Start the game in it once if it has never run.", e.display()),
+                (Step::Xbox, _, _) => format!("Choose a folder for the Xbox backups (step {n})."),
                 _ => format!("Step {n} is missing."),
             });
         }
         None
     }
+    fn confirm(&self) -> Option<(String, String)> {
+        (self.to == Side::Xbox).then(|| {
+            (
+                "Send to your Xbox? (BETA)".to_string(),
+                format!(
+                    "Xbox support is BETA: experimental, and not tested with real GTA VI Xbox saves yet.\n\n\
+                     This REPLACES the same story save slots in your Xbox cloud saves (Xbox Live account: the one signed in \
+                     to the Xbox app on this PC). If something goes wrong, your Xbox may not load them.\n\n\
+                     First, all your Xbox cloud saves are backed up to:\n{}\nKeep that zip: it is how you undo this.\n\n\
+                     GTA VI must be closed on your Xbox.\n\nUse it at your own risk. Send now?",
+                    self.xbox
+                ),
+            )
+        })
+    }
+
     fn job(&self) -> Job {
         let (from, to, opts) = (self.from, self.to, self.opts);
         let ps5 = (!self.ps5.is_empty()).then(|| PathBuf::from(&self.ps5));
-        let source = (!self.source.is_empty()).then(|| PathBuf::from(&self.source));
-        let target = PathBuf::from(if to == Side::Ps5 { &self.out } else { &self.dest });
+        let source = if from == Side::Xbox {
+            (!self.xbox.is_empty()).then(|| PathBuf::from(&self.xbox))
+        } else {
+            (!self.source.is_empty()).then(|| PathBuf::from(&self.source))
+        };
+        let target = PathBuf::from(match to {
+            Side::Ps5 => &self.out,
+            Side::Xbox => &self.xbox,
+            Side::Pc(_) => &self.dest,
+        });
         Box::new(move |log| cli::convert(from, to, ps5.as_deref(), source.as_deref(), &target, opts, log).map(|(p, n, skipped, _)| (p, n, skipped)))
     }
     fn route(&self) -> (usize, usize) {
@@ -479,6 +555,10 @@ impl Converter for App {
                 let (main, more) = victory_to_ps5::next_steps(self.opts, n);
                 vec![(main, true, None), (more, false, None)]
             }
+            Side::Xbox => vec![
+                ("Next: on your Xbox, start GTA VI (it gets the cloud saves first) and load your save.".to_string(), true, None),
+                ("Your Xbox's old cloud saves were backed up first: the zip in this folder. Show details says how to undo.".to_string(), false, None),
+            ],
             Side::Pc(Emu::Mandy) => vec![
                 ("Next: close the game. In the Leonida launcher open Saves, press Restore …, and pick this zip.".to_string(), true, None),
                 ("Mandy backs up your current saves first and keeps your own profile and settings. Then start the game and load your save.".to_string(), false, None),
@@ -498,7 +578,11 @@ impl Converter for App {
         if !done.2.is_empty() {
             next.push((format!("Skipped (see details): {}", done.2.join(", ")), true, None));
         }
-        let what = if self.to == Side::Ps5 { "converted" } else { "moved" };
+        let what = match self.to {
+            Side::Ps5 => "converted",
+            Side::Xbox => "sent to the Xbox",
+            Side::Pc(_) => "moved",
+        };
         (format!("✓  {} save{} {}", n, if n == 1 { "" } else { "s" }, what), next)
     }
 }
@@ -519,7 +603,7 @@ fn main() {
         to = if from == Side::Ps5 { Side::Pc(Emu::Victory) } else { Side::Ps5 };
     }
     let opts = opts_from(&settings);
-    let mut app = App { from, to, ps5: String::new(), source: String::new(), out: String::new(), dest: String::new(), opts, settings };
+    let mut app = App { from, to, ps5: String::new(), source: String::new(), out: String::new(), dest: String::new(), xbox: String::new(), opts, settings };
     app.refill();
     if let Some(p) = args.first().filter(|p| Path::new(p).exists()) {
         // a save was dropped onto the .exe: a PS5 save starts PS5 -> (the last emulator)

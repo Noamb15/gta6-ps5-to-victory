@@ -14,6 +14,8 @@ pub mod params;
 pub mod ps5_to_victory;
 pub mod victory;
 pub mod victory_to_ps5;
+pub mod xbox;
+pub mod xbox_fake;
 
 use std::fmt;
 

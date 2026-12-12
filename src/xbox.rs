@@ -1,0 +1,1040 @@
+//! Xbox Series X|S: GTA VI's cloud saves, read and written through the Xbox app's sign-in on this PC.
+//!
+//! An Xbox keeps each story save in the cloud (Connected Storage) as a container per slot ("SARC0000" ...)
+//! holding two blobs: "Save Game Data" (the ASAV save, version 2, the same bytes the PC emulators keep in their
+//! file "0") and "Save Game Header" (the 296 bytes in their file "1"). The console syncs that cloud copy, so:
+//!   - from the Xbox: every container is downloaded (and kept in a backup zip), and the story saves go on
+//!     like any emulator's saves;
+//!   - to the Xbox: under the cloud's lock, after a fresh backup, each save replaces the blobs of the same
+//!     slot's container (new blobs, then the container is pointed at them with If-Match on its version),
+//!     and is read back and compared. Only slots the Xbox already has are written.
+//!
+//! The requests are signed by the Xbox app's own sign-in, in a small PowerShell helper (xbox_broker.ps1) that
+//! runs inside the Xbox app's package; no password or token reaches this program. The service addresses and
+//! fields are Xbox Live's Connected Storage ("titlestorage") REST service, as documented by the community
+//! (Save Garage's Xbox cloud support by LotteWS, the Xbox app on Windows). Microsoft doesn't offer this to
+//! other apps, so it may stop working.
+//!
+//! With GTA6SAVE_FAKE_XBOX_CLOUD set to a folder, a local stand-in for the service (xbox_fake.rs) answers
+//! instead: the tests use it.
+
+use crate::asav;
+use crate::files::{self, free_name};
+use crate::ps5_to_victory::Outcome;
+use crate::victory::{build_header_file, build_manifest, slot_folder, VICTORY_SCID, VICTORY_USER};
+use crate::{Error, Log, Result};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// GTA VI's service configuration (its title ID 0x7952987A at the end).
+pub const SCID: &str = VICTORY_SCID;
+/// GTA VI's package family name (Microsoft Store catalog, product 9NL3WWNZLZZN).
+pub const PFN: &str = "RockstarGamesInc.28872443D20A7_k2ss7vbb13xte";
+pub const STORAGE: &str = "https://titlestorage.xboxlive.com/connectedstorage";
+pub const BLOB_HOST_SUFFIX: &str = ".blob.core.windows.net";
+const CONTRACT: &str = "107";
+pub const DATA: &str = "Save Game Data";
+pub const HEADER: &str = "Save Game Header";
+pub const XBOX_APP: &str = "Microsoft.GamingApp_8wekyb3d8bbwe";
+pub const FAKE_ENV: &str = "GTA6SAVE_FAKE_XBOX_CLOUD";
+const BLOCK: usize = 4 * 1024 * 1024;
+pub const NEXT_STEPS: &str = "Next: on your Xbox, start GTA VI (it gets the cloud saves first) and load your save.\nYour Xbox's old cloud saves were backed up first (the zip named above).";
+const LOCK_FILE: &str = "xbox-cloud-lock.json";
+
+// ---------------------------------------------------------------------------------------------------------
+// small helpers
+
+/// Base64 (standard alphabet, padded).
+pub fn b64(data: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        s.push(A[(n >> 18) as usize & 63] as char);
+        s.push(A[(n >> 12) as usize & 63] as char);
+        s.push(if c.len() > 1 { A[(n >> 6) as usize & 63] as char } else { '=' });
+        s.push(if c.len() > 2 { A[n as usize & 63] as char } else { '=' });
+    }
+    s
+}
+
+/// Base64 back to bytes (whitespace ignored), or None.
+pub fn unb64(text: &str) -> Option<Vec<u8>> {
+    let val = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let clean: Vec<u8> = text.bytes().filter(|c| !c.is_ascii_whitespace()).collect();
+    let body: Vec<u8> = clean.iter().copied().take_while(|c| *c != b'=').collect();
+    let mut out = Vec::with_capacity(body.len() * 3 / 4);
+    for c in body.chunks(4) {
+        if c.len() == 1 {
+            return None;
+        }
+        let mut n = 0u32;
+        for (i, b) in c.iter().enumerate() {
+            n |= val(*b)? << (18 - 6 * i);
+        }
+        out.push((n >> 16) as u8);
+        if c.len() > 2 {
+            out.push((n >> 8) as u8);
+        }
+        if c.len() > 3 {
+            out.push(n as u8);
+        }
+    }
+    Some(out)
+}
+
+/// Percent-encodes everything but letters, digits, "-._~" and `safe`.
+pub fn quote(text: &str, safe: &str) -> String {
+    let mut s = String::new();
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) || safe.as_bytes().contains(&b) {
+            s.push(b as char);
+        } else {
+            s.push_str(&format!("%{:02X}", b));
+        }
+    }
+    s
+}
+
+/// Random bytes (from the standard library's randomly keyed hasher: unpredictable, never repeating here).
+pub fn random_bytes(n: usize) -> Vec<u8> {
+    use std::hash::{BuildHasher, Hasher};
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let mut out = Vec::with_capacity(n + 8);
+    let mut i = 0u64;
+    while out.len() < n {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(now);
+        h.write_u64(i);
+        h.write_u32(std::process::id());
+        out.extend_from_slice(&h.finish().to_le_bytes());
+        i += 1;
+    }
+    out.truncate(n);
+    out
+}
+
+/// A new random (version 4) UUID, upper case.
+pub fn new_uuid() -> String {
+    let mut b = random_bytes(16);
+    b[6] = (b[6] & 0x0F) | 0x40;
+    b[8] = (b[8] & 0x3F) | 0x80;
+    let h: String = b.iter().map(|x| format!("{:02X}", x)).collect();
+    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}
+
+/// An atom reference without its ",binary" ending, lower case (the service writes them either way).
+pub fn atom_id(r: &str) -> String {
+    r.split(',').next().unwrap_or(r).trim().to_ascii_lowercase()
+}
+
+fn is_uuid(s: &str) -> bool {
+    let p: Vec<&str> = s.split('-').collect();
+    p.len() == 5 && [8, 4, 4, 4, 12].iter().zip(&p).all(|(n, x)| x.len() == *n && x.bytes().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// The text Xbox Live sent back, short, for an error message.
+fn reply_text(r: &Resp) -> String {
+    let t = String::from_utf8_lossy(&r.body).replace(['\r', '\n'], " ");
+    let t: String = t.chars().take(200).collect();
+    let xerr = r.headers.get("x-err").map(|x| format!(", Xbox error {}", x)).unwrap_or_default();
+    format!("HTTP {}{}{}", r.status, xerr, if t.trim().is_empty() { String::new() } else { format!(": {}", t.trim()) })
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// the connection
+
+/// One request to Xbox Live (signed by the Xbox app's sign-in) or to an upload address (not signed).
+pub struct Req {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+    pub sign: bool,
+    /// ask the Xbox app for a new sign-in token (after a 401)
+    pub refresh: bool,
+    /// use a new connection (after one failed)
+    pub fresh: bool,
+}
+
+pub struct Resp {
+    pub status: u16,
+    /// lower-case names
+    pub headers: BTreeMap<String, String>,
+    pub body: Vec<u8>,
+}
+
+/// Something that sends requests for one signed-in Xbox account.
+pub trait Transport {
+    /// The answer, or Err when none came (a network problem, or the helper stopped).
+    fn send(&mut self, r: &Req) -> std::result::Result<Resp, String>;
+    fn xuid(&self) -> &str;
+    fn gamertag(&self) -> &str;
+}
+
+/// True when the Xbox app is installed for this Windows user (or the test stand-in is set).
+pub fn app_installed() -> bool {
+    if std::env::var_os(FAKE_ENV).is_some() {
+        return true;
+    }
+    std::env::var_os("LOCALAPPDATA").map(|l| Path::new(&l).join("Packages").join(XBOX_APP).is_dir()).unwrap_or(false)
+}
+
+/// Signs in with the Xbox app's account on this PC.
+pub fn connect(log: Log) -> Result<Box<dyn Transport>> {
+    if let Some(dir) = std::env::var_os(FAKE_ENV) {
+        log("(test mode: a local stand-in for the Xbox cloud answers)");
+        return Ok(Box::new(crate::xbox_fake::FakeCloud::open(Path::new(&dir))?));
+    }
+    #[cfg(windows)]
+    {
+        Ok(Box::new(broker::Broker::start(log)?))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = log;
+        Err(Error::user("Xbox cloud saves need Windows with the Xbox app."))
+    }
+}
+
+#[cfg(windows)]
+mod broker {
+    use super::{Req, Resp, Transport};
+    use crate::{Error, Log, Result};
+    use serde_json::{json, Value};
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::windows::process::CommandExt;
+    use std::path::PathBuf;
+
+    const SCRIPT: &str = include_str!("xbox_broker.ps1");
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    pub struct Broker {
+        reader: BufReader<std::fs::File>,
+        writer: std::fs::File,
+        xuid: String,
+        gamertag: String,
+        dir: PathBuf,
+    }
+
+    fn powershell() -> PathBuf {
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        root.join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe")
+    }
+
+    impl Broker {
+        pub fn start(log: Log) -> Result<Broker> {
+            if !super::app_installed() {
+                return Err(Error::user(
+                    "The Xbox app isn't installed on this PC.\nInstall it from the Microsoft Store, sign in with the account you play GTA VI on,\nthen press Convert again.",
+                ));
+            }
+            log("Signing in with the Xbox app on this PC...");
+            let id: String = super::random_bytes(16).iter().map(|b| format!("{:02x}", b)).collect();
+            let pipe = format!("GTA6SaveToAnything-{}", id);
+            let dir = std::env::temp_dir().join(format!("gta6save-xbox-{}", &id[..12]));
+            std::fs::create_dir_all(&dir)?;
+            let script = dir.join("xbox-helper.ps1");
+            std::fs::write(&script, SCRIPT)?;
+            let ps = powershell();
+            let (s, p) = (script.to_string_lossy().to_string(), ps.to_string_lossy().to_string());
+            if s.contains(['\'', '"']) || p.contains(['\'', '"']) {
+                let _ = std::fs::remove_dir_all(&dir);
+                return Err(Error::user("The temp folder's path has a quote in it, which the Xbox sign-in can't use. Set TEMP to a plain folder."));
+            }
+            let args = format!("-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{}\" -PipeName {}", s, pipe);
+            let cmd = format!(
+                "Invoke-CommandInDesktopPackage -PackageFamilyName '{}' -AppId 'Microsoft.Xbox.App' -Command '{}' -Args '{}' -PreventBreakaway -ErrorAction Stop",
+                super::XBOX_APP,
+                p,
+                args
+            );
+            let out = std::process::Command::new(&ps)
+                .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &cmd])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+            match out {
+                Ok(o) if o.status.success() => {}
+                Ok(o) => {
+                    let _ = std::fs::remove_dir_all(&dir);
+                    let err = String::from_utf8_lossy(&o.stderr);
+                    let first: String = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(200).collect();
+                    return Err(Error::user(format!(
+                        "Couldn't start the Xbox sign-in inside the Xbox app ({}).\nUpdate the Xbox app and Gaming Services in the Microsoft Store, then try again.",
+                        first.trim()
+                    )));
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_dir_all(&dir);
+                    return Err(Error::user(format!("Couldn't start Windows PowerShell for the Xbox sign-in ({}).", e)));
+                }
+            }
+            let path = format!(r"\\.\pipe\{}", pipe);
+            let started = std::time::Instant::now();
+            let file = loop {
+                match std::fs::OpenOptions::new().read(true).write(true).open(&path) {
+                    Ok(f) => break f,
+                    Err(_) if started.elapsed() < std::time::Duration::from_secs(45) => std::thread::sleep(std::time::Duration::from_millis(250)),
+                    Err(_) => {
+                        let _ = std::fs::remove_dir_all(&dir);
+                        return Err(Error::user(
+                            "The Xbox sign-in didn't start (no answer after 45 seconds).\nIf your PC blocks PowerShell scripts (a work or school PC), this can't work there.\nOtherwise update the Xbox app and try again.",
+                        ));
+                    }
+                }
+            };
+            let writer = file.try_clone()?;
+            let mut b = Broker { reader: BufReader::new(file), writer, xuid: String::new(), gamertag: String::new(), dir };
+            let hello = b.read_line().map_err(|e| Error::user(format!("The Xbox sign-in stopped ({}).", e)))?;
+            if hello.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+                let reason = hello.get("reason").and_then(|v| v.as_str()).unwrap_or("");
+                let detail = hello.get("detail").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                return Err(Error::user(match reason {
+                    "not_signed_in" if detail.contains("0x89245106") || detail.contains("not signed in") => {
+                        "The Xbox app on this PC isn't signed in.\nOpen the Xbox app, sign in with the account you play GTA VI on (top left), then press Convert again.".to_string()
+                    }
+                    "not_signed_in" => format!(
+                        "The Xbox app's sign-in didn't work ({}).\nOpen the Xbox app, check you're signed in with the account you play GTA VI on, then try again.",
+                        detail
+                    ),
+                    "xbox_live" => format!("Xbox Live didn't accept the Xbox app's sign-in ({}).\nOpen the Xbox app, check it's signed in and online, then try again.", detail),
+                    _ => format!("The Xbox app's sign-in couldn't be loaded ({}).\nUpdate the Xbox app and Gaming Services in the Microsoft Store, then try again.", detail),
+                }));
+            }
+            b.xuid = hello.get("xuid").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            b.gamertag = hello.get("gamertag").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if b.xuid.is_empty() || !b.xuid.bytes().all(|c| c.is_ascii_digit()) {
+                return Err(Error::other("The Xbox sign-in gave no account."));
+            }
+            Ok(b)
+        }
+
+        fn read_line(&mut self) -> std::result::Result<Value, String> {
+            let mut line = String::new();
+            match self.reader.read_line(&mut line) {
+                Ok(0) => Err("the helper closed".into()),
+                Ok(_) => serde_json::from_str(line.trim()).map_err(|e| format!("bad answer: {}", e)),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+    }
+
+    impl Transport for Broker {
+        fn send(&mut self, r: &Req) -> std::result::Result<Resp, String> {
+            let mut headers = serde_json::Map::new();
+            for (k, v) in &r.headers {
+                headers.insert(k.clone(), Value::String(v.clone()));
+            }
+            let q = json!({"method": r.method, "url": r.url, "headers": headers, "body": super::b64(&r.body),
+                           "sign": r.sign, "refresh": r.refresh, "fresh": r.fresh});
+            let mut line = q.to_string();
+            line.push('\n');
+            self.writer.write_all(line.as_bytes()).map_err(|e| format!("the helper stopped ({})", e))?;
+            self.writer.flush().map_err(|e| e.to_string())?;
+            let a = self.read_line()?;
+            if let Some(e) = a.get("error").and_then(|v| v.as_str()) {
+                return Err(e.to_string());
+            }
+            let status = a.get("status").and_then(|v| v.as_u64()).ok_or("an answer without a status")? as u16;
+            let mut hs = BTreeMap::new();
+            if let Some(h) = a.get("headers").and_then(|v| v.as_object()) {
+                for (k, v) in h {
+                    hs.insert(k.to_ascii_lowercase(), v.as_str().unwrap_or("").to_string());
+                }
+            }
+            let body = super::unb64(a.get("body").and_then(|v| v.as_str()).unwrap_or("")).ok_or("an answer that isn't base64")?;
+            Ok(Resp { status, headers: hs, body })
+        }
+        fn xuid(&self) -> &str {
+            &self.xuid
+        }
+        fn gamertag(&self) -> &str {
+            &self.gamertag
+        }
+    }
+
+    use std::collections::BTreeMap;
+
+    impl Drop for Broker {
+        fn drop(&mut self) {
+            let _ = self.writer.write_all(b"{\"close\":true}\n");
+            let _ = self.writer.flush();
+            let mut line = String::new();
+            let _ = self.reader.read_line(&mut line);
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// the cloud save service
+
+/// GTA VI's cloud saves of the signed-in account.
+pub struct Cloud {
+    t: Box<dyn Transport>,
+    root: String,
+    lock: Option<String>,
+}
+
+/// One container in the cloud: its list entry, its manifest (name -> atom) and version, and its blobs.
+pub struct CloudFile {
+    pub file_name: String,
+    pub display_name: String,
+    pub entry: Value,
+    pub manifest: Value,
+    pub etag: String,
+    /// (blob name, atom reference, bytes)
+    pub atoms: Vec<(String, String, Vec<u8>)>,
+}
+
+impl CloudFile {
+    fn blob(&self, name: &str) -> Option<&Vec<u8>> {
+        self.atoms.iter().find(|a| a.0 == name).map(|a| &a.2)
+    }
+}
+
+/// The (name, atom reference) pairs of a manifest, in either shape the service uses (a map or a list).
+pub fn manifest_atoms(m: &Value) -> Result<Vec<(String, String)>> {
+    let raw = m.get("atoms").or_else(|| m.get("Atoms")).ok_or_else(|| Error::other("an Xbox cloud save without a file list"))?;
+    let mut out: Vec<(String, String)> = Vec::new();
+    match raw {
+        Value::Object(map) => {
+            for (k, v) in map {
+                out.push((k.clone(), v.as_str().unwrap_or("").to_string()));
+            }
+        }
+        Value::Array(list) => {
+            for item in list {
+                let name = item.get("name").or_else(|| item.get("Name")).and_then(|v| v.as_str()).unwrap_or("");
+                let atom = item.get("atom").or_else(|| item.get("Atom")).and_then(|v| v.as_str()).unwrap_or("");
+                out.push((name.to_string(), atom.to_string()));
+            }
+        }
+        _ => return Err(Error::other("an Xbox cloud save with a file list of an unknown shape")),
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for (n, a) in &out {
+        if n.is_empty() || !seen.insert(n.clone()) || !is_uuid(&atom_id(a)) {
+            return Err(Error::other("an Xbox cloud save with a broken file list"));
+        }
+    }
+    Ok(out)
+}
+
+impl Cloud {
+    pub fn new(t: Box<dyn Transport>) -> Cloud {
+        let root = format!("{}/users/xuid({})/scids/{}", STORAGE, t.xuid(), SCID);
+        Cloud { t, root, lock: None }
+    }
+
+    pub fn gamertag(&self) -> String {
+        self.t.gamertag().to_string()
+    }
+    pub fn xuid(&self) -> String {
+        self.t.xuid().to_string()
+    }
+
+    /// A request to the save service. GETs (and anything `again`) are asked again after no answer or a busy
+    /// service; a 401 is asked once more with a new token.
+    fn call(&mut self, method: &str, suffix: &str, body: Option<&Value>, extra: &[(&str, &str)], again: bool) -> Result<Resp> {
+        let url = format!("{}{}", self.root, suffix);
+        let body_bytes = body.map(|b| b.to_string().into_bytes()).unwrap_or_default();
+        let mut headers: Vec<(String, String)> = vec![
+            ("x-xbl-contract-version".into(), CONTRACT.into()),
+            ("Accept".into(), "application/json, */*".into()),
+            ("Accept-Language".into(), "en-US".into()),
+            ("x-xbl-pfn".into(), PFN.into()),
+            ("Accept-Encoding".into(), "identity".into()),
+            ("MS-CV".into(), format!("{}.0", b64(&random_bytes(12)).trim_end_matches('='))),
+        ];
+        if body.is_some() {
+            headers.push(("Content-Type".into(), "application/json".into()));
+        }
+        if let Some(l) = &self.lock {
+            headers.push(("x-xbl-lock-ext".into(), l.clone()));
+        }
+        for (k, v) in extra {
+            headers.push((k.to_string(), v.to_string()));
+        }
+        let retry = again || method == "GET";
+        let mut req = Req { method: method.into(), url, headers, body: body_bytes, sign: true, refresh: false, fresh: false };
+        let mut refreshed = false;
+        for attempt in 1..=4u64 {
+            match self.t.send(&req) {
+                Err(e) if retry && attempt < 4 => {
+                    std::thread::sleep(std::time::Duration::from_secs(2 * attempt));
+                    req.fresh = true;
+                    let _ = e;
+                }
+                Err(e) => return Err(Error::user(format!("No answer from Xbox Live ({}).\nCheck your internet connection and try again.", e))),
+                Ok(r) if r.status == 401 && !refreshed => {
+                    refreshed = true;
+                    req.refresh = true;
+                }
+                Ok(r) if retry && attempt < 4 && (r.status == 429 || r.status >= 500) => {
+                    let wait = r.headers.get("retry-after").and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(2 * attempt).clamp(1, 10);
+                    std::thread::sleep(std::time::Duration::from_secs(wait));
+                }
+                Ok(r) => return Ok(r),
+            }
+        }
+        Err(Error::user("Xbox Live is busy right now. Try again in a few minutes."))
+    }
+
+    fn expect(r: Resp, ok: &[u16], what: &str) -> Result<Resp> {
+        if ok.contains(&r.status) {
+            Ok(r)
+        } else {
+            Err(Error::user(format!("Xbox Live refused {} ({}).", what, reply_text(&r))))
+        }
+    }
+
+    /// Every container in the cloud (their list entries), page by page.
+    pub fn list(&mut self) -> Result<Vec<Value>> {
+        let (mut out, mut names): (Vec<Value>, BTreeMap<String, Value>) = (Vec::new(), BTreeMap::new());
+        let mut token: Option<String> = None;
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..1000 {
+            let mut q = "?maxItems=100".to_string();
+            if let Some(t) = &token {
+                q.push_str(&format!("&continuationToken={}", quote(t, "")));
+            }
+            let r = self.call("GET", &q, None, &[], false)?;
+            // 404 on the first page: this account has no GTA VI cloud storage at all (it never saved GTA VI on an Xbox)
+            if r.status == 404 && token.is_none() {
+                return Ok(Vec::new());
+            }
+            let r = Self::expect(r, &[200], "the list of your cloud saves")?;
+            let p: Value = serde_json::from_slice(&r.body).map_err(|_| Error::other("Xbox Live sent a save list this tool can't read"))?;
+            let blobs = p.get("blobs").and_then(|b| b.as_array()).ok_or_else(|| Error::other("Xbox Live sent a save list without saves"))?;
+            for c in blobs {
+                let name = c.get("fileName").and_then(|n| n.as_str()).filter(|n| !n.is_empty()).ok_or_else(|| Error::other("a cloud save without a name"))?;
+                match names.get(name) {
+                    Some(old) if old == c => continue,
+                    Some(_) => return Err(Error::user(format!("Your Xbox cloud has two different saves named {}. Stopping so nothing is mixed up.", name))),
+                    None => {
+                        names.insert(name.to_string(), c.clone());
+                        out.push(c.clone());
+                    }
+                }
+            }
+            token = p.get("pagingInfo").and_then(|i| i.get("continuationToken")).and_then(|t| t.as_str()).filter(|t| !t.is_empty()).map(String::from);
+            match &token {
+                None => return Ok(out),
+                Some(t) if !seen.insert(t.clone()) => return Err(Error::other("the Xbox cloud's save list repeats itself")),
+                _ => {}
+            }
+        }
+        Err(Error::other("the Xbox cloud's save list never ends"))
+    }
+
+    /// A container's manifest and version (ETag).
+    pub fn manifest(&mut self, file_name: &str) -> Result<(Value, String)> {
+        let r = self.call("GET", &format!("/{}", quote(file_name, ",._-")), None, &[], false)?;
+        let r = Self::expect(r, &[200], &format!("reading the cloud save {}", file_name))?;
+        let etag = r.headers.get("etag").cloned().unwrap_or_default();
+        let m: Value = serde_json::from_slice(&r.body).map_err(|_| Error::other(format!("Xbox Live sent a file list for {} this tool can't read", file_name)))?;
+        manifest_atoms(&m)?;
+        Ok((m, etag))
+    }
+
+    /// One blob's bytes.
+    pub fn download(&mut self, atom: &str) -> Result<Vec<u8>> {
+        let id = if atom.contains(',') { atom.to_string() } else { format!("{},binary", atom) };
+        let r = self.call("GET", &format!("/{}", quote(&id, ",-")), None, &[], false)?;
+        Ok(Self::expect(r, &[200], "downloading a cloud save file")?.body)
+    }
+
+    /// Every container with all its blobs.
+    pub fn snapshot(&mut self, log: Log) -> Result<Vec<CloudFile>> {
+        let entries = self.list()?;
+        let mut out = Vec::new();
+        for entry in entries {
+            let file_name = entry.get("fileName").and_then(|n| n.as_str()).unwrap_or("").to_string();
+            let display_name = entry.get("displayName").and_then(|n| n.as_str()).unwrap_or("").to_string();
+            let (manifest, etag) = self.manifest(&file_name)?;
+            let mut atoms = Vec::new();
+            for (name, atom) in manifest_atoms(&manifest)? {
+                let bytes = self.download(&atom)?;
+                atoms.push((name, atom, bytes));
+            }
+            out.push(CloudFile { file_name, display_name, entry, manifest, etag, atoms });
+        }
+        log(&format!("  {} file(s) in GTA VI's cloud saves", out.len()));
+        Ok(out)
+    }
+
+    /// Takes the cloud's lock for this account's GTA VI saves. Err(Some(seconds)) while another device has it.
+    fn try_lock(&mut self, ext: &str) -> Result<std::result::Result<(), Option<u64>>> {
+        self.lock = Some(ext.to_string());
+        let r = self.call("PUT", "/lock?friendlyName=GTA6%20Save%20to%20Anything", None, &[("x-xbl-lock-ver", "1")], false);
+        match r {
+            Ok(r) if r.status == 200 || r.status == 201 => Ok(Ok(())),
+            Ok(r) if r.status == 409 || r.status == 423 => {
+                self.lock = None;
+                Ok(Err(r.headers.get("retry-after").and_then(|s| s.trim().parse().ok())))
+            }
+            Ok(r) => {
+                self.lock = None;
+                Err(Error::user(format!("Xbox Live refused to lock your cloud saves for the update ({}).", reply_text(&r))))
+            }
+            // no answer: the lock may be taken, so it stays set and is given back like any other
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Gives the lock back (twice when the first answer doesn't come). `uploaded`: saves were written.
+    fn unlock(&mut self, uploaded: bool) -> Result<()> {
+        if self.lock.is_none() {
+            return Ok(());
+        }
+        let suffix = format!("/lock?newSavesUploaded={}", uploaded);
+        let mut last = Error::other("lock not given back");
+        for _ in 0..2 {
+            match self.call("DELETE", &suffix, None, &[], true) {
+                Ok(r) if r.status == 200 || r.status == 204 || r.status == 404 => {
+                    self.lock = None;
+                    return Ok(());
+                }
+                Ok(r) => last = Error::user(format!("Xbox Live didn't take the lock back ({})", reply_text(&r))),
+                Err(e) => last = e,
+            }
+        }
+        self.lock = None;
+        Err(last)
+    }
+
+    /// Uploads `data` as a new blob; returns its atom id (an upper-case UUID).
+    fn upload_atom(&mut self, data: &[u8]) -> Result<String> {
+        let id = new_uuid();
+        let r = self.call("POST", &format!("/atoms/{}", id), Some(&json!({"size": data.len()})), &[], false)?;
+        let r = Self::expect(r, &[200, 201], "a new cloud save file")?;
+        let p: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+        let uri = p.get("blobUri").or_else(|| p.get("BlobUri")).and_then(|u| u.as_str()).unwrap_or("").to_string();
+        if !blob_url_ok(&uri) {
+            return Err(Error::other("Xbox Live gave an upload address this tool doesn't trust; nothing was sent."));
+        }
+        let mut ids = Vec::new();
+        for (i, chunk) in data.chunks(BLOCK).enumerate() {
+            let block = b64(&(i as u32).to_le_bytes());
+            let url = format!("{}{}comp=block&blockid={}", uri, if uri.contains('?') { "&" } else { "?" }, quote(&block, ""));
+            let req = Req {
+                method: "PUT".into(),
+                url,
+                headers: vec![("Content-Type".into(), "application/octet-stream".into()), ("x-ms-blob-type".into(), "BlockBlob".into())],
+                body: chunk.to_vec(),
+                sign: false,
+                refresh: false,
+                fresh: false,
+            };
+            let mut done = false;
+            for attempt in 1..=3u64 {
+                match self.t.send(&req) {
+                    Ok(r) if r.status == 200 || r.status == 201 => {
+                        done = true;
+                        break;
+                    }
+                    Ok(r) if attempt == 3 => return Err(Error::user(format!("The upload of a save file failed ({}).", reply_text(&r)))),
+                    Err(e) if attempt == 3 => return Err(Error::user(format!("The upload of a save file failed ({}).", e))),
+                    _ => std::thread::sleep(std::time::Duration::from_secs(2 * attempt)),
+                }
+            }
+            if !done {
+                return Err(Error::user("The upload of a save file failed."));
+            }
+            ids.push(block);
+        }
+        let r = self.call("POST", &format!("/atoms/{}?commit=true", id), Some(&json!({"blockIds": ids, "size": data.len()})), &[], false)?;
+        Self::expect(r, &[200, 201, 204], "finishing a new cloud save file")?;
+        Ok(id)
+    }
+
+    /// Points a container at new blobs (every blob it has, by name), only if it is still at version `etag`.
+    fn update(&mut self, file: &CloudFile, atoms: &[(String, String)], etag: &str) -> Result<()> {
+        let lower = file.file_name.to_ascii_lowercase();
+        let Some(base) = lower.strip_suffix(",savedgame").map(|_| &file.file_name[..file.file_name.len() - ",savedgame".len()]) else {
+            return Err(Error::other(format!("{}: a cloud save of a kind this tool doesn't write", file.file_name)));
+        };
+        let when = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.6f+00:00").to_string();
+        let display = if file.display_name.is_empty() { base.to_string() } else { file.display_name.clone() };
+        let q = format!("/savedgames/{}?clientFileTime={}&displayName={}", quote(base, ""), quote(&when, ""), quote(&display, ""));
+        let wire: Vec<Value> = atoms.iter().map(|(n, a)| json!({"name": n, "atom": atom_id(a).to_ascii_uppercase()})).collect();
+        let r = self.call("PUT", &q, Some(&json!({"atoms": wire})), &[("If-Match", etag)], false)?;
+        Self::expect(r, &[200, 201, 204], &format!("updating the cloud save {}", base))?;
+        Ok(())
+    }
+}
+
+/// An upload address the save service may give: https on an Azure storage account, nothing odd in it.
+pub fn blob_url_ok(u: &str) -> bool {
+    let Some(rest) = u.strip_prefix("https://") else { return false };
+    if u.contains(['\\', '#', ' ', '\r', '\n', '\t', '@']) {
+        return false;
+    }
+    let host = rest.split(['/', '?']).next().unwrap_or("");
+    let path = rest[host.len()..].split('?').next().unwrap_or("");
+    let lower = path.to_ascii_lowercase();
+    if path.contains("..") || path.contains("//") || lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") || lower.contains("%00") {
+        return false;
+    }
+    let host = host.to_ascii_lowercase();
+    match host.strip_suffix(BLOB_HOST_SUFFIX) {
+        Some(acct) => (3..=24).contains(&acct.len()) && acct.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()),
+        None => false,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// story saves, backups
+
+/// A story save in a cloud container: (slot, save bytes, header), when it is one this tool can use.
+fn story(c: &CloudFile, log: Log) -> Option<(String, Vec<u8>, asav::Header)> {
+    let data = c.blob(DATA)?;
+    let header = c.blob(HEADER)?;
+    let hdr = asav::parse_header(data).ok()?;
+    if !hdr.slot.starts_with("SARC") {
+        return None;
+    }
+    if hdr.version != 2 || !hdr.checksum_ok || hdr.flags != 0x180 {
+        log(&format!("  note: {} is in a format this tool doesn't know (version {}, flags 0x{:X}), left out", c.file_name, hdr.version, hdr.flags));
+        return None;
+    }
+    if *header != build_header_file(data) {
+        log(&format!("  note: {}'s Save Game Header doesn't match its save (a game update?); the save itself is used", c.file_name));
+    }
+    Some((hdr.slot.clone(), data.clone(), hdr))
+}
+
+fn safe_name(s: &str) -> String {
+    let t: String = s.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
+    let t = t.trim().trim_end_matches('.').to_string();
+    if t.is_empty() { "_".into() } else { t }
+}
+
+/// Where Xbox backups go when no folder was chosen: Documents\GTA6 Save to Anything\Xbox backups.
+pub fn default_backup_dir() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    home.join("Documents").join("GTA6 Save to Anything").join("Xbox backups")
+}
+
+/// Writes a backup zip of every cloud container (each file as it came, its list entry, manifest and version),
+/// plus the story saves in the emulators' layout (saves\<user>\<scid>\<slot>~<hash>\v1\{0,1,manifest}), so the
+/// zip can be used as the saves of "another emulator" (and sent back to the Xbox to undo a send).
+fn write_backup(files_: &[CloudFile], dir: &Path, name: &str, gamertag: &str, log: Log) -> Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let out = free_name(&dir.join(name));
+    let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut slots = Vec::new();
+    for c in files_ {
+        let base = format!("xbox-cloud/{}/", safe_name(&c.file_name));
+        entries.push((format!("{}list-entry.json", base), serde_json::to_vec_pretty(&c.entry).unwrap_or_default()));
+        entries.push((format!("{}manifest.json", base), serde_json::to_vec_pretty(&c.manifest).unwrap_or_default()));
+        entries.push((format!("{}version.txt", base), c.etag.clone().into_bytes()));
+        for (n, _, bytes) in &c.atoms {
+            entries.push((format!("{}{}", base, safe_name(n)), bytes.clone()));
+        }
+        if let Some((slot, f0, _)) = story(c, &mut |_| {}) {
+            let b = format!("saves/{}/{}/{}/v1/", VICTORY_USER, VICTORY_SCID, slot_folder(&slot));
+            entries.push((format!("{}0", b), f0.clone()));
+            entries.push((format!("{}1", b), build_header_file(&f0)));
+            entries.push((format!("{}manifest", b), build_manifest(&slot)));
+            slots.push(slot);
+        }
+    }
+    let readme = format!(
+        "GTA VI cloud saves of the Xbox account {}, downloaded {} by GTA 6 Save to Anything.\r\n\r\n\
+         xbox-cloud\\  every file as it is in the Xbox cloud.\r\n\
+         saves\\       the story saves ({}) the way the PC emulators keep them.\r\n\r\n\
+         To put these saves back on the Xbox: in GTA 6 Save to Anything pick From \"Another emulator\",\r\n\
+         drop this zip on the window, pick To \"Xbox\" and press Convert.\r\n",
+        gamertag,
+        chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+        if slots.is_empty() { "none".to_string() } else { slots.join(", ") }
+    );
+    entries.push(("README.txt".into(), readme.into_bytes()));
+    let when = files::zip_now();
+    let list: Vec<(String, bool, zip::CompressionMethod, zip::DateTime, &[u8])> =
+        entries.iter().map(|(n, d)| (n.clone(), false, zip::CompressionMethod::Deflated, when, d.as_slice())).collect();
+    files::write_zip(&out, &list)?;
+    log(&format!("Backed up your Xbox cloud saves to:\n  {}", out.to_string_lossy()));
+    Ok(out)
+}
+
+/// What a download gives: the backup zip (which holds the story saves in the emulators' layout too) and the
+/// story saves themselves ({slot: (description, save bytes)}).
+pub struct Downloaded {
+    pub zip: PathBuf,
+    pub saves: BTreeMap<String, (String, Vec<u8>)>,
+    pub gamertag: String,
+}
+
+fn when(ts: u64) -> String {
+    use chrono::TimeZone;
+    chrono::Local.timestamp_opt(ts as i64, 0).single().map(|t| t.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
+}
+
+/// Downloads every GTA VI cloud save of the Xbox app's account into a backup zip in `backup_dir`.
+/// Said at the start of every Xbox run.
+const BETA_NOTE: &str = "BETA: Xbox support is experimental and NOT tested with real GTA VI Xbox saves yet.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n";
+
+pub fn download(backup_dir: &Path, log: Log) -> Result<Downloaded> {
+    log(BETA_NOTE);
+    let mut cloud = Cloud::new(connect(log)?);
+    let gamertag = cloud.gamertag();
+    log(&format!("Signed in as {} (the Xbox app's account).", gamertag));
+    log("Reading GTA VI's cloud saves...");
+    let snap = cloud.snapshot(log)?;
+    let mut saves = BTreeMap::new();
+    for c in &snap {
+        if let Some((slot, f0, hdr)) = story(c, log) {
+            log(&format!("  {}  {}  {}", slot, when(hdr.timestamp), hdr.title));
+            saves.insert(slot.clone(), (format!("Xbox cloud {}", c.file_name), f0));
+        }
+    }
+    // nothing to bring over: stop before writing anything (a download never changes the cloud, so no backup is needed)
+    if saves.is_empty() {
+        return Err(Error::user(format!(
+            "There are no GTA VI story saves in {}'s Xbox cloud saves.\n\nOn your Xbox: save in GTA VI, quit the game and wait a minute for the cloud sync,\nthen try again. (Is this the account you play GTA VI on? Check the Xbox app on this PC.)",
+            gamertag
+        )));
+    }
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H-%M-%S");
+    let zip = write_backup(&snap, backup_dir, &format!("Xbox cloud saves {}.zip", stamp), &gamertag, log)?;
+    Ok(Downloaded { zip, saves, gamertag })
+}
+
+fn lock_path(dir: &Path) -> PathBuf {
+    dir.join(LOCK_FILE)
+}
+
+/// A lock an earlier send may still hold (its answer never came, or the program stopped): given back first.
+fn release_leftover(cloud: &mut Cloud, dir: &Path, log: Log) {
+    let p = lock_path(dir);
+    let Ok(text) = std::fs::read_to_string(&p) else { return };
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let (xuid, ext, uploaded) = (
+        v.get("xuid").and_then(|x| x.as_str()).unwrap_or(""),
+        v.get("ext").and_then(|x| x.as_str()).unwrap_or(""),
+        v.get("uploaded").and_then(|x| x.as_bool()).unwrap_or(true),
+    );
+    if xuid != cloud.xuid() || ext.is_empty() {
+        return;
+    }
+    cloud.lock = Some(ext.to_string());
+    if cloud.unlock(uploaded).is_ok() {
+        log("(gave back a cloud lock an earlier send left behind)");
+        let _ = std::fs::remove_file(&p);
+    }
+}
+
+fn remember_lock(dir: &Path, xuid: &str, ext: &str, uploaded: bool) {
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(lock_path(dir), json!({"xuid": xuid, "ext": ext, "uploaded": uploaded}).to_string());
+}
+
+/// Sends finished saves (name, Xbox save bytes) to the Xbox's cloud saves, replacing the same slots there.
+/// `what` names where they came from ("PS5", "VODKA", ...), for the backup's name.
+const NO_STORY_TO_REPLACE: &str = "Your Xbox has no GTA VI story saves in the cloud yet, so there is nothing to replace.\n\nOn your Xbox: start GTA VI, make a manual save in each slot you want to bring over,\nquit the game and wait a minute, then press Convert again. (Is this the account you play GTA VI on?\nCheck the Xbox app on this PC.)";
+
+pub fn send(slots: Vec<(String, Vec<u8>)>, mut skipped: Vec<String>, backup_dir: &Path, what: &str, log: Log) -> Result<Outcome> {
+    log(BETA_NOTE);
+    let mut cloud = Cloud::new(connect(log)?);
+    let gamertag = cloud.gamertag();
+    let xuid = cloud.xuid();
+    log(&format!("Signed in as {} (the Xbox app's account).", gamertag));
+    release_leftover(&mut cloud, backup_dir, log);
+
+    // before touching anything: the Xbox must already have story saves (only existing slots are replaced)
+    if !cloud.list()?.iter().any(|c| c.get("fileName").and_then(|n| n.as_str()).map(|n| n.len() >= 4 && n[..4].eq_ignore_ascii_case("SARC")).unwrap_or(false)) {
+        return Err(Error::user(NO_STORY_TO_REPLACE));
+    }
+
+    // the cloud's lock: while another device (the Xbox running GTA VI) holds it, wait a little
+    let ext = b64(&random_bytes(16));
+    remember_lock(backup_dir, &xuid, &ext, false);
+    let mut got = false;
+    let fake = std::env::var_os(FAKE_ENV).is_some(); // the tests' stand-in: no real waiting
+    for wait in [0u64, 15, 30, 30, 45] {
+        if wait > 0 {
+            log(&format!("  your cloud saves are in use (is GTA VI still running on the Xbox?), waiting {} seconds...", wait));
+            std::thread::sleep(std::time::Duration::from_secs(if fake { 0 } else { wait }));
+        }
+        match cloud.try_lock(&ext) {
+            Ok(Ok(())) => {
+                got = true;
+                break;
+            }
+            Ok(Err(_)) => continue,
+            Err(e) => {
+                if cloud.unlock(false).is_ok() {
+                    let _ = std::fs::remove_file(lock_path(backup_dir));
+                }
+                return Err(e);
+            }
+        }
+    }
+    if !got {
+        let _ = std::fs::remove_file(lock_path(backup_dir));
+        return Err(Error::user(
+            "Your Xbox cloud saves are in use by another device.\nOn your Xbox: quit GTA VI (press the Xbox button > the game > Quit), wait a minute,\nthen press Convert again.",
+        ));
+    }
+    let result = send_locked(&mut cloud, &slots, &mut skipped, backup_dir, what, &gamertag, log);
+    let uploaded = match &result {
+        Ok((_, n)) => *n > 0,
+        Err((_, attempted)) => *attempted,
+    };
+    remember_lock(backup_dir, &xuid, &ext, uploaded);
+    match cloud.unlock(uploaded) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(lock_path(backup_dir));
+        }
+        Err(e) => log(&format!("note: the cloud's lock wasn't given back ({}); the next send gives it back first.", e)),
+    }
+    match result {
+        Ok((zip, n)) => {
+            let extra = if skipped.is_empty() { String::new() } else { format!(", {} skipped: {}", skipped.len(), skipped.join(", ")) };
+            log(&format!("\n{} save(s) sent to the Xbox{}.", n, extra));
+            log(&format!(
+                "\nDone! Your saves are in {}'s Xbox cloud saves now.\nOn your Xbox: start GTA VI (it gets the cloud saves first) and load your save.\n"
+            , gamertag));
+            log(&format!(
+                "To undo: in this app pick From \"Another emulator\", drop the backup zip\n  {}\non the window, pick To \"Xbox\" and press Convert.\n",
+                zip.to_string_lossy()
+            ));
+            Ok(Outcome { zip, converted: n, skipped })
+        }
+        Err((e, _)) => Err(e),
+    }
+}
+
+/// The send itself, under the lock. Ok: (backup zip, saves sent); Err: (the error, whether a container may
+/// have been changed).
+fn send_locked(
+    cloud: &mut Cloud,
+    slots: &[(String, Vec<u8>)],
+    skipped: &mut Vec<String>,
+    backup_dir: &Path,
+    what: &str,
+    gamertag: &str,
+    log: Log,
+) -> std::result::Result<(PathBuf, usize), (Error, bool)> {
+    log("Reading GTA VI's cloud saves (a fresh backup first)...");
+    let snap = cloud.snapshot(log).map_err(|e| (e, false))?;
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H-%M-%S");
+    let zip = write_backup(&snap, backup_dir, &format!("Xbox cloud saves before {} import {}.zip", what, stamp), gamertag, log).map_err(|e| (e, false))?;
+    // the slot each story container holds
+    let mut by_slot: BTreeMap<String, usize> = BTreeMap::new();
+    for (i, c) in snap.iter().enumerate() {
+        if let Some((slot, _, _)) = story(c, &mut |_| {}) {
+            if c.file_name.to_ascii_lowercase().ends_with(",savedgame") {
+                by_slot.insert(slot, i);
+            }
+        }
+    }
+    if by_slot.is_empty() {
+        return Err((
+            Error::user(NO_STORY_TO_REPLACE),
+            false,
+        ));
+    }
+    let have: Vec<String> = by_slot.keys().cloned().collect();
+    log(&format!("  your Xbox has saves in: {}", have.join(", ")));
+    let mut todo = Vec::new();
+    for (name, f0) in slots {
+        let hdr = match asav::parse_header(f0) {
+            Ok(h) if h.version == 2 && h.checksum_ok && h.slot == *name => h,
+            _ => {
+                log(&format!("  {}  SKIPPED: the save doesn't say it is {}", name, name));
+                skipped.push(name.clone());
+                continue;
+            }
+        };
+        match by_slot.get(name) {
+            Some(i) => todo.push((name.clone(), f0.clone(), *i, hdr)),
+            None => {
+                log(&format!("  {}  SKIPPED: your Xbox has no save in this slot yet (save once in it on the Xbox)", name));
+                skipped.push(name.clone());
+            }
+        }
+    }
+    if todo.is_empty() {
+        return Err((
+            Error::user(format!(
+                "None of these saves has a slot on your Xbox to go into.\nYour Xbox has saves in: {}.\n\nOn your Xbox: make a manual save in the slots you want to bring over ({}),\nquit GTA VI and wait a minute, then press Convert again.",
+                have.join(", "),
+                slots.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(", ")
+            )),
+            false,
+        ));
+    }
+    log("\nSending to the Xbox:");
+    let mut sent = 0usize;
+    let mut done_names: Vec<String> = Vec::new();
+    for (name, f0, i, hdr) in todo {
+        let c = &snap[i];
+        let f1 = build_header_file(&f0);
+        // `changed`: this slot's container may have been changed (its update was sent)
+        let step = |e: Error, changed: bool, done: &[String]| -> (Error, bool) {
+            let so_far = match (done.is_empty(), changed) {
+                (true, false) => "No save was changed on the Xbox.".to_string(),
+                (true, true) => format!("{} on the Xbox may have been changed.", name),
+                (false, false) => format!("Already sent: {}.", done.join(", ")),
+                (false, true) => format!("Already sent: {}; {} may have been changed too.", done.join(", "), name),
+            };
+            (Error::user(format!("{}: {}\n\n{}\nYour Xbox cloud saves from before are in the backup:\n  {}", name, e, so_far, zip.to_string_lossy())), changed || !done.is_empty())
+        };
+        // still the version backed up?
+        let (now, etag) = cloud.manifest(&c.file_name).map_err(|e| step(e, false, &done_names))?;
+        if now != c.manifest || (!c.etag.is_empty() && etag != c.etag) {
+            return Err(step(Error::user("this cloud save changed while sending (is the Xbox playing?). Stopped."), false, &done_names));
+        }
+        let old = manifest_atoms(&c.manifest).map_err(|e| step(e, false, &done_names))?;
+        if !old.iter().any(|(n, _)| n == DATA) || !old.iter().any(|(n, _)| n == HEADER) {
+            return Err(step(Error::other("not a story save container"), false, &done_names));
+        }
+        let new_data = cloud.upload_atom(&f0).map_err(|e| step(e, false, &done_names))?;
+        let new_header = cloud.upload_atom(&f1).map_err(|e| step(e, false, &done_names))?;
+        let intended: Vec<(String, String)> = old
+            .iter()
+            .map(|(n, a)| {
+                let a = if n == DATA { new_data.clone() } else if n == HEADER { new_header.clone() } else { a.clone() };
+                (n.clone(), a)
+            })
+            .collect();
+        let (again, etag2) = cloud.manifest(&c.file_name).map_err(|e| step(e, false, &done_names))?;
+        if again != c.manifest || etag2 != etag {
+            return Err(step(Error::user("this cloud save changed while sending (is the Xbox playing?). Stopped."), false, &done_names));
+        }
+        cloud.update(c, &intended, &etag).map_err(|e| step(e, true, &done_names))?;
+        // read it back: the new files, and the same bytes
+        let (back, _) = cloud.manifest(&c.file_name).map_err(|e| step(e, true, &done_names))?;
+        let back_atoms = manifest_atoms(&back).map_err(|e| step(e, true, &done_names))?;
+        let want: BTreeMap<String, String> = intended.iter().map(|(n, a)| (n.clone(), atom_id(a))).collect();
+        let got: BTreeMap<String, String> = back_atoms.iter().map(|(n, a)| (n.clone(), atom_id(a))).collect();
+        if want != got {
+            return Err(step(Error::user("the Xbox cloud doesn't show the new files after the update."), true, &done_names));
+        }
+        for (n, a) in &back_atoms {
+            let bytes = cloud.download(a).map_err(|e| step(e, true, &done_names))?;
+            let expected: &[u8] = if n == DATA { &f0 } else if n == HEADER { &f1 } else { c.blob(n).map(|b| b.as_slice()).unwrap_or(&[]) };
+            if bytes != expected {
+                return Err(step(Error::user("the save read back from the Xbox cloud isn't the one sent."), true, &done_names));
+            }
+        }
+        log(&format!("  {}  {}  {}  sent and checked", name, when(hdr.timestamp), crate::ps5_to_victory::pad(&hdr.title, 32)));
+        done_names.push(name.clone());
+        sent += 1;
+    }
+    Ok((zip, sent))
+}

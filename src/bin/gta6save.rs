@@ -83,14 +83,15 @@ fn pause() {
     let _ = std::io::stdin().lock().read_line(&mut s);
 }
 
-/// Every side, numbered as in the menu: 1 = PS5, then the emulators.
+/// Every side, numbered as in the menu: 1 = PS5, 2 = Xbox, then the emulators.
 fn sides() -> Vec<Side> {
-    std::iter::once(Side::Ps5).chain(Emu::ALL.into_iter().map(Side::Pc)).collect()
+    [Side::Ps5, Side::Xbox].into_iter().chain(Emu::ALL.into_iter().map(Side::Pc)).collect()
 }
 
 fn side_label(s: Side) -> String {
     match s {
         Side::Ps5 => "PS5 (a decrypted save from Garlic Save Manager)".to_string(),
+        Side::Xbox => "Xbox Series X|S (its cloud saves, through the Xbox app on this PC) - BETA".to_string(),
         Side::Pc(Emu::Victory) => "Victory (F1 > IMPORT SAVE)".to_string(),
         Side::Pc(Emu::Mandy) => "Mandy (Leonida launcher > Saves > Restore)".to_string(),
         Side::Pc(Emu::Other) => "Another emulator with the same save files (you choose its data folder)".to_string(),
@@ -108,7 +109,6 @@ fn pick_side(question: &str, not: Option<Side>) -> Option<Side> {
     loop {
         let a = ask(&format!("Type 1 to {} and press Enter: ", all.len()))?;
         match a.parse::<usize>().ok().filter(|n| (1..=all.len()).contains(n)).map(|n| all[n - 1]) {
-            Some(Side::Ps5) if not == Some(Side::Ps5) => println!("  One side must be a PC emulator."),
             Some(s) if Some(s) == not && s != Side::Pc(Emu::Other) => println!("  Pick a different one than the first."),
             Some(s) => return Some(s),
             None => println!("  Please type a number from 1 to {}.", all.len()),
@@ -117,7 +117,7 @@ fn pick_side(question: &str, not: Option<Side>) -> Option<Side> {
 }
 
 fn interactive() -> i32 {
-    println!("GTA VI Save to Anything (PS5 <-> PC emulators, and emulator <-> emulator)");
+    println!("GTA VI Save to Anything (PS5 <-> Xbox <-> PC emulators, and emulator <-> emulator)");
     println!("Made by Noamb15 (@BusiNoam on X)  -  https://github.com/Noamb15/gta6-ps5-to-victory\n");
     println!("Tip: GTA6-Save-to-Anything.exe does the same with buttons.\n");
     let Some(from) = pick_side("Where are your saves now?", None) else { return 2 };
@@ -149,6 +149,20 @@ fn interactive() -> i32 {
         let Some(s) = ask_path(&q, found.is_some()) else { return 2 };
         source = if s.is_empty() { found } else { Some(PathBuf::from(s)) };
     }
+    if from == Side::Xbox || to == Side::Xbox {
+        println!("BETA: Xbox support is experimental and NOT tested with real GTA VI Xbox saves yet.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n");
+        println!(
+            "Xbox: this uses the account signed in to the Xbox app on this PC (the one you play GTA VI on).\nOn the Xbox: save, quit GTA VI and wait a minute for the cloud sync. A backup of your Xbox cloud\nsaves goes to {} first.",
+            gta6save::xbox::default_backup_dir().to_string_lossy()
+        );
+        if to == Side::Xbox {
+            println!("The saves replace the same slots on your Xbox: it needs a save in each slot you bring over.");
+            if ask("Press Enter to go on (or close this window to stop): ").is_none() {
+                return 2;
+            }
+        }
+        println!();
+    }
     let ps5 = match (ps5, to) {
         (None, Side::Ps5) => match ask_path("\nDrag your DECRYPTED PS5 save zip (from Garlic Save Manager, made from YOUR PS5) here:\n> ", false) {
             Some(p) => Some(PathBuf::from(p)),
@@ -158,6 +172,7 @@ fn interactive() -> i32 {
     };
     // where to
     let target = match to {
+        Side::Xbox => gta6save::xbox::default_backup_dir(),
         Side::Ps5 => {
             let Some(d) = ask_path("\nWhere to save? Drag a folder here, or just press Enter to save it next to this program:\n> ", true) else { return 2 };
             if d.is_empty() { cwd.clone() } else { PathBuf::from(d) }

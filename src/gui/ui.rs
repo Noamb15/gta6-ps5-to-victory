@@ -175,6 +175,8 @@ pub struct TestScript {
     pub prefix: String,
     pub report: Option<String>,
     pub stay_open: bool,
+    /// answer "No" to every confirm question (default: "Yes")
+    pub decline: bool,
     /// choices to pick before anything else (index of the choice for each option card)
     pub options: Vec<usize>,
     /// the route to pick first: (from, to)
@@ -202,6 +204,7 @@ impl TestScript {
             prefix: s("prefix").unwrap_or_default(),
             report: s("report"),
             stay_open: v.get("stay_open").and_then(|x| x.as_bool()).unwrap_or(false),
+            decline: v.get("decline").and_then(|x| x.as_bool()).unwrap_or(false),
             options: v.get("options").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as usize)).collect()).unwrap_or_default(),
             height: v.get("height").and_then(|x| x.as_f64()).map(|h| h as f32),
             route: v.get("route").and_then(|a| a.as_array()).and_then(|a| Some((a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize))),
@@ -361,6 +364,21 @@ impl Dialogs {
                 if s.to_lowercase().ends_with(".zip") { s } else { format!("{}.zip", s) }
             })
     }
+    /// A Yes/No question. True only for Yes.
+    pub fn confirm(&mut self, title: &str, text: &str) -> bool {
+        if let Some(t) = &mut self.test {
+            t.asked.push(format!("confirm: {}", title));
+            return !t.decline;
+        }
+        let (parent, title, text) = (self.parent, title.to_string(), text.to_string());
+        on_own_thread(move || {
+            let mut m = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(&title).set_description(&text).set_buttons(rfd::MessageButtons::YesNo);
+            if let Some(p) = &parent {
+                m = m.set_parent(p);
+            }
+            m.show()
+        }) == Some(rfd::MessageDialogResult::Yes)
+    }
     pub fn warn(&mut self, title: &str, text: &str) {
         if let Some(t) = &mut self.test {
             t.warnings.push(text.lines().next().unwrap_or("").to_string());
@@ -437,6 +455,10 @@ pub trait Converter {
     fn on_drop(&mut self, path: &str, d: &mut Dialogs);
     /// None when everything is chosen, otherwise what is missing.
     fn ready(&self) -> Option<String>;
+    /// A last Yes/No question before the job starts (title, text), or None.
+    fn confirm(&self) -> Option<(String, String)> {
+        None
+    }
     fn job(&self) -> Job;
     /// The result card's title and its "Next" lines (text, bold).
     fn success(&self, done: &Done) -> (String, Vec<(String, bool, Option<Color32>)>);
@@ -535,6 +557,11 @@ impl<C: Converter> Shell<C> {
         if let Some(missing) = self.conv.ready() {
             self.dialogs.warn(self.look.window_title, &missing);
             return;
+        }
+        if let Some((title, text)) = self.conv.confirm() {
+            if !self.dialogs.confirm(&title, &text) {
+                return;
+            }
         }
         self.outcome = None;
         self.log.clear();
@@ -901,9 +928,10 @@ impl<C: Converter> Shell<C> {
                                         .height(560.0)
                                         .selected_text(RichText::new(shown).font(semibold(14.5)).color(Color32::WHITE))
                                         .show_ui(ui, |ui| {
-                                            // 17 choices: tight rows, so the whole list fits in the window without scrolling
+                                            // 18 choices: tight rows, so the whole list fits above the footer without scrolling
                                             ui.spacing_mut().item_spacing.y = 0.0;
                                             ui.spacing_mut().interact_size.y = 20.0;
+                                            ui.spacing_mut().button_padding.y = 0.0;
                                             let v = ui.visuals_mut();
                                             v.selection.bg_fill = th.done_badge;
                                             v.selection.stroke = Stroke::new(1.0, Color32::WHITE);

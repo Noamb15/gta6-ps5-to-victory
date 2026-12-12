@@ -1,6 +1,6 @@
-![GTA VI Save to Anything: PS5 ⇄ 15 PC emulators ⇄ each other](docs/images/banner-anything-15.png)
+![GTA VI Save to Anything: PS5 ⇄ Xbox ⇄ 15 PC emulators](docs/images/banner-anything-xbox.png)
 
-# GTA 6 Save to Anything: PS5 ⇄ PC emulators, and emulator ⇄ emulator
+# GTA 6 Save to Anything: PS5 ⇄ Xbox ⇄ PC emulators, and emulator ⇄ emulator
 
 Move your **GTA VI story saves** anywhere, with **one app**:
 
@@ -8,11 +8,17 @@ Move your **GTA VI story saves** anywhere, with **one app**:
   Darner, ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580 or Leila.
 - **PC ➜ PS5:** take your PC progress back to your PS5.
 - **PC ➜ PC:** move your saves from one emulator to another (for example VODKA ➜ LarpCity, or Mandy ➜ Victory).
+- **Xbox ⇄ anything (BETA: experimental, not tested with real Xbox saves yet):** Xbox Series X|S ⇄ PS5, and Xbox ⇄ every
+  emulator, through the Xbox cloud. Only in the [3.2.0 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.0-beta). See [Xbox Series X|S (BETA)](#xbox-series-xs-beta).
 
 All these PC emulators run the Xbox Series build of GTA VI and keep the **same save files**, so your saves move between any of them.
 It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
 
 ## **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe)**
+
+This is the stable version (PS5 and the 15 emulators, no Xbox).
+**Xbox Series X|S is in the [⚠ 3.2.0 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.0-beta) only:** experimental and not tested with real
+GTA VI Xbox saves yet. Read [the warnings](#xbox-series-xs-beta) first.
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)
 
@@ -59,7 +65,8 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
 
 ## What you need
 
-1. One of the emulators above with GTA VI working (for PC ➜ PC, both of them).
+1. One of the emulators above with GTA VI working (for PC ➜ PC, both of them). For the Xbox (BETA): the **Xbox app** on this PC,
+   signed in with the account you play GTA VI on (see [Xbox Series X|S (BETA)](#xbox-series-xs-beta)).
 2. For anything with a PS5: **your PS5 save, decrypted** with **Garlic Save Manager** (the `PPSA38500_saves_dec.zip` it gives you),
    or with [garlicsaves.com](https://garlicsaves.com/decrypt). No need to unzip it. See [Get your decrypted PS5 save](#get-your-decrypted-ps5-save).
 3. Internet access the first time you run it (see [Credits](#credits)).
@@ -68,10 +75,11 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
 
 **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe)** and open it.
 
-**1. Pick From and To.** **From** is where your saves are now, **To** is where you want them. The **⇄** button swaps the two.
+**1. Pick From and To.** **From** is where your saves are now, **To** is where you want them (the PS5, the Xbox or an emulator).
+   The **⇄** button swaps the two.
    The app remembers your choice for next time.
 
-![From and To: the PS5 and every emulator](docs/images/anything-dropdown.png)
+![From and To: the PS5, the Xbox and every emulator](docs/images/anything-dropdown.png)
 
 **2. Fill in the steps.** They change with your choice. Most of them are **filled in by themselves**: the app finds each emulator's
    saves and data folder on its own. If one is empty, press **Choose...**.
@@ -81,6 +89,8 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
 | **PS5 ➜ PC** | your decrypted PS5 save, then where the saves go (found by itself for most emulators) |
 | **PC ➜ PS5** | your PC saves (found by themselves), your decrypted PS5 save, and where to save the new PS5 zip |
 | **PC ➜ PC** | your PC saves (found by themselves), then where they go (found by itself for most emulators) |
+| **Xbox ➜ PC or PS5** (BETA) | the folder for the backup of your Xbox cloud saves (filled in), then as above |
+| **PC or PS5 ➜ Xbox** (BETA) | your PC saves or decrypted PS5 save, then the folder for the backup of your Xbox cloud saves (filled in) |
 
 **3. Close the game and the emulator** you're putting the saves into, then press **Convert**. It tells you what to do next.
 
@@ -148,6 +158,60 @@ settings of the emulator you put them into stay as they are.
 
 > **Tested:** every emulator to every other one (252 checks), from their real save folders and from save zips, checked with the emulators'
 > own loading rule on copies of real save folders: the moved saves are the ones that load, byte for byte, and nothing else changed.
+
+## Xbox Series X|S (BETA)
+
+> [!WARNING]
+> **BETA: experimental and NOT tested with real GTA VI Xbox saves yet. Use it at your own risk.**
+>
+> - **What was tested:** the sign-in and reading GTA VI's cloud saves, with a real Xbox account (one without GTA VI saves).
+>   Downloading and sending real saves were only tested against a stand-in for the Xbox cloud that follows the same rules.
+> - **Sending to the Xbox replaces saves there.** If something goes wrong, your Xbox may not load them. The app backs up
+>   **all** your Xbox cloud saves first: **keep that zip**, it's how you undo.
+> - **Unofficial:** it uses Xbox Live the way the console does, which Microsoft doesn't officially support. It may stop
+>   working at any time if Microsoft changes something.
+> - **Downloading (Xbox ➜ PC or PS5) only reads** your cloud saves and never changes anything on your Xbox, so it's the safe way to try it first.
+> - It's only in the **[3.2.0 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.0-beta)**. The normal download is the stable version without Xbox.
+>
+> **If you try it, please tell me in an [issue](https://github.com/Noamb15/gta6-ps5-to-victory/issues) how it went** (Xbox Series X or S, which direction, did it load).
+
+An Xbox keeps your GTA VI saves **in the Xbox cloud**, and in the **same files** as the PC emulators (they all run the Xbox build).
+So the app moves saves between your Xbox and everything else through that cloud. No USB stick and no dev mode needed.
+
+![The BETA warning the app shows whenever Xbox is picked](docs/images/anything-xbox-beta-warning.png)
+
+**What you need:** the **[Xbox app](https://apps.microsoft.com/detail/9mv0b5hzvk9z)** on this PC, signed in with the **same account
+you play GTA VI on**. GTA VI doesn't need to be on your PC.
+
+**How it signs in:** the app asks the **Xbox app** to sign each request, the same way PC games use your Xbox account.
+It **never sees your password**, and it only reads and writes **GTA VI's** cloud saves, nothing else on your account.
+
+### Xbox ➜ PC or PS5
+
+1. On your Xbox: **save** in GTA VI, **quit the game**, and wait a minute so the save goes up to the cloud.
+2. In the app, pick **From: Xbox Series X|S**, and **To:** your emulator or the PS5. Press **Convert**.
+
+It downloads **all** your GTA VI cloud saves and keeps them in a **backup zip** (in `Documents\GTA6 Save to Anything\Xbox backups`
+unless you choose another folder). Downloading **never changes anything** on your Xbox.
+
+### PC or PS5 ➜ Xbox
+
+1. On your Xbox: **quit GTA VI** (sending saves makes the Xbox close it anyway).
+2. Your Xbox needs **a save in each slot** you bring over: the app **replaces** the same slots, it doesn't add new ones.
+   (The app tells you which slots it skipped.)
+3. In the app, pick **From:** your emulator or the PS5, and **To: Xbox Series X|S**. Press **Send to Xbox**.
+4. On your Xbox, start GTA VI: it gets the new saves from the cloud first. Then load your save.
+
+Before it changes anything, the app **backs up all your Xbox cloud saves** to a zip, and **locks** the cloud like a console does,
+so your Xbox can't write at the same time. After sending, it **reads every save back** and checks it byte for byte.
+Your profile and settings files on the Xbox stay as they are.
+
+Before sending, the app asks **"Send to your Xbox? (BETA)"** and only goes on if you click **Yes**.
+
+**To undo:** pick **From: Another emulator**, **drop the backup zip** (the one named `… before … import …`) on the window,
+pick **To: Xbox Series X|S** and press **Send to Xbox**.
+
+![VODKA to Xbox, done](docs/images/anything-vodka-to-xbox-done.png)
 
 ## Get your decrypted PS5 save
 
@@ -318,17 +382,23 @@ so you can read the result. Or give it everything at once:
 
 ```
 gta6save <from> <to> ...
-    from / to: ps5, victory, mandy, vodka, larpcity, minixs, larp-amd, victory-bogdy,
+    from / to: ps5, xbox, victory, mandy, vodka, larpcity, minixs, larp-amd, victory-bogdy,
                justcity, victory-xmem, darner, revictory, revictory-rdna3, kestrel-next,
                victory-rx580, leila, other
 
 gta6save ps5 <emulator> <decrypted PS5 save> [where to save]
 gta6save <emulator> ps5 <decrypted PS5 save zip> [its saves, or -] [where to save] [--normal-ps5] [--per-save | --all-in-one]
 gta6save <emulator> <emulator> [its saves, or -] [where to save]
+gta6save xbox <emulator> [backup folder, or -] [where to save]
+gta6save xbox ps5 <decrypted PS5 save zip> [backup folder, or -] [where to save]
+gta6save <emulator> xbox [its saves, or -] [backup folder]
+gta6save ps5 xbox <decrypted PS5 save> [backup folder]
 ```
 
 `-` (or nothing) means the emulator's saves on this PC. Left out, **where to save** is the emulator's data folder (found by itself),
-or the current folder for Victory, Mandy and the PS5. `gta6save --help` shows all of it. The older forms
+or the current folder for Victory, Mandy and the PS5. For the Xbox, the **backup folder** is where the backup zips of your Xbox cloud
+saves go (`Documents\GTA6 Save to Anything\Xbox backups` if left out). The Xbox commands are only in the
+[3.2.0 BETA](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.0-beta) (experimental, see the warnings above). `gta6save --help` shows all of it. The older forms
 (`gta6save ps5-to-victory …` and `gta6save victory-to-ps5 …`, with `--mandy`, `--vodka`, `--larpcity` or any emulator name) still work.
 
 `GTA6-Save-to-Anything.exe` takes the same arguments: then it runs without a window and writes `gta6-save-to-anything.log` next to the result.
@@ -347,6 +417,11 @@ or the current folder for Victory, Mandy and the PS5. `gta6save --help` shows al
 | `… use the same save folder here, so they already share these saves` | Nothing to do: both emulators read the same saves. |
 | `There are no saves in that folder yet` (another emulator) | Start the game in that emulator and save once, then try again. |
 | `… use a layout this tool does not know` | The emulator or the game changed its save format. The tool stops so nothing breaks. Please open an issue. |
+| `The Xbox app on this PC isn't signed in` | Open the Xbox app and sign in with the account you play GTA VI on, then try again. |
+| `The Xbox app isn't installed` | Install the Xbox app from the Microsoft Store and sign in. |
+| `your cloud saves are in use` / `in use by another device` | Quit GTA VI on your Xbox, wait a minute, then try again. |
+| `SKIPPED: your Xbox has no save in this slot yet` | Save once in that slot on your Xbox, quit the game, then send again. |
+| `no GTA VI story saves in the cloud yet` | Save in GTA VI on your Xbox, quit it, wait a minute for the cloud sync, then try again. |
 | The game says **"Couldn't load"** | Your PS5 game is probably on a newer update than your PC game dump. Update the dump to the same version. |
 
 ## How it works
@@ -359,6 +434,11 @@ So the encrypted save data is copied over **unchanged**. Only the small platform
 3. **Slot files:** the `1` (save header) and `manifest` files that every PC emulator keeps next to each save, in a folder named `SARCnnnn~<FNV-1a 64 hash>`.
 
 Between two PC emulators nothing needs rebuilding: all of them use the Xbox layout, so the save moves as it is (after the full check).
+
+**The Xbox** keeps each story save in the cloud (Xbox *Connected Storage*) as two files, `Save Game Data` and `Save Game Header`:
+exactly the `0` and `1` files of the emulators. The app talks to the Xbox cloud service the way the console does, and every request is signed
+by the Xbox app's own sign-in, in a small PowerShell helper started inside the Xbox app ([`src/xbox_broker.ps1`](src/xbox_broker.ps1)).
+That helper only signs requests for GTA VI's cloud saves of the signed-in account, and your sign-in never leaves it.
 
 Safety checks on every run:
 - It reads the saves already in the place it writes to, and stops if their layout isn't the one it knows.
@@ -374,6 +454,9 @@ Everything is written in **Rust**:
 | [`src/ps5_to_victory.rs`](src/ps5_to_victory.rs) | PS5 ➜ PC, and putting saves into each emulator (import zip, or straight in) |
 | [`src/victory_to_ps5.rs`](src/victory_to_ps5.rs) | PC ➜ PS5 (the same steps in reverse, version `2` ➜ `1`) |
 | [`src/emu_to_emu.rs`](src/emu_to_emu.rs) | PC ➜ PC |
+| [`src/xbox.rs`](src/xbox.rs) | the Xbox: downloading and sending the cloud saves, the backups, the lock |
+| [`src/xbox_broker.ps1`](src/xbox_broker.ps1) | the helper that signs the Xbox requests with the Xbox app's sign-in |
+| [`src/xbox_fake.rs`](src/xbox_fake.rs) | a stand-in for the Xbox cloud, used only by the tests |
 | [`src/victory.rs`](src/victory.rs) | the emulators: where each keeps its saves, the save layout and slot files |
 | [`src/cli.rs`](src/cli.rs) | the command line |
 | [`src/params.rs`](src/params.rs) | downloads and checks alfizari's file, and reads the key values from it |
@@ -414,13 +497,21 @@ This was only possible thanks to:
   **[niansi12580](https://github.com/niansi12580)**: [kestrel-next](https://github.com/niansi12580/kestrel-next),
   **[bymsec](https://github.com/bymsec)**: [victory-rx580](https://github.com/bymsec/victory-rx580)
   and **[tshadofr](https://github.com/tshadofr)**: [Leila](https://github.com/tshadofr/Leila), whose save code (`xgamesave.rs`) and data folders the support for each follows.
+- **[NotHGM](https://github.com/NotHGM)**: [Save Garage](https://github.com/NotHGM/save-garage), and **[LotteWS](https://github.com/LotteWS)**,
+  whose Xbox cloud transfer for it ([NotHGM/save-garage#120](https://github.com/NotHGM/save-garage/pull/120)) first showed how
+  GTA VI's Xbox cloud saves can be downloaded and sent back from a Windows PC, signed by the Xbox app. The Xbox support here
+  (BETA) follows what they found: the Xbox app's sign-in and the cloud save requests. The code is this repo's own: no Save Garage
+  code is copied.
+- **Microsoft's Xbox app** for Windows: its sign-in signs the Xbox requests, so this tool never sees your password.
 - **[PortWatch](https://portwatch-vi.xyz/)**: its ranking of the PC builds picked which emulators this supports.
 - **[egui / eframe](https://github.com/emilk/egui)** (app window), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `ureq`, `flate2` and `chrono`, all MIT / Apache-2.0.
 - Built by [Noamb15](https://github.com/Noamb15) with help from Claude (Anthropic).
 
 ## Disclaimer
 
-Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft, or the developers of any emulator listed here.
+Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft / Xbox, or the developers of any emulator listed here.
+Xbox, Xbox Series X|S and Xbox Live are trademarks of Microsoft. The Xbox support is **BETA**: it uses Xbox Live in a way Microsoft
+doesn't officially support, it isn't tested with real GTA VI Xbox saves yet, and you use it at your own risk.
 This repo contains **no game files, no saves, and no keys**. Only use it with saves you own. Keep backups.
 
 ## License

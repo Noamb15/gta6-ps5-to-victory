@@ -3,37 +3,48 @@
 
 use crate::victory::Emu;
 use crate::victory_to_ps5::{Console, Options, Pack};
-use crate::{emu_to_emu, ps5_to_victory, victory_to_ps5, Error, Log, Result};
+use crate::{emu_to_emu, params, ps5_to_victory, victory_to_ps5, xbox, Error, Log, Result};
 use std::path::{Path, PathBuf};
 
-/// One side of a conversion: the PS5, or a PC emulator.
+/// One side of a conversion: the PS5, an Xbox Series X|S (its cloud saves), or a PC emulator.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
     Ps5,
+    Xbox,
     Pc(Emu),
 }
 
 impl Side {
-    /// "ps5", or an emulator's key (see Emu::from_key).
+    /// "ps5", "xbox", or an emulator's key (see Emu::from_key).
     pub fn parse(k: &str) -> Option<Side> {
-        if k.trim().trim_start_matches('-').eq_ignore_ascii_case("ps5") {
-            Some(Side::Ps5)
-        } else {
-            Emu::from_key(k).map(Side::Pc)
+        let k2 = k.trim().trim_start_matches('-').to_ascii_lowercase();
+        match k2.as_str() {
+            "ps5" => Some(Side::Ps5),
+            "xbox" | "xbox-series" | "xbox-cloud" => Some(Side::Xbox),
+            _ => Emu::from_key(k).map(Side::Pc),
         }
     }
     pub fn display(self) -> &'static str {
         match self {
             Side::Ps5 => "PS5",
+            Side::Xbox => "Xbox",
             Side::Pc(e) => e.display(),
+        }
+    }
+    /// The settings / command line key.
+    pub fn key(self) -> &'static str {
+        match self {
+            Side::Ps5 => "ps5",
+            Side::Xbox => "xbox",
+            Side::Pc(e) => e.key(),
         }
     }
 }
 
-pub const USAGE: &str = "GTA VI save converter: PS5 <-> any PC emulator, and PC emulator <-> PC emulator
+pub const USAGE: &str = "GTA VI save converter: PS5 <-> Xbox <-> any PC emulator, and PC emulator <-> PC emulator
 
   gta6save <from> <to> ...
-      from / to: ps5, victory, mandy, vodka, larpcity, minixs, larp-amd, victory-bogdy,
+      from / to: ps5, xbox, victory, mandy, vodka, larpcity, minixs, larp-amd, victory-bogdy,
                  justcity, victory-xmem, darner, revictory, revictory-rdna3, kestrel-next,
                  victory-rx580, leila, other (any build with the same save files)
 
@@ -41,6 +52,17 @@ pub const USAGE: &str = "GTA VI save converter: PS5 <-> any PC emulator, and PC 
   emulator -> PS5:       gta6save <emulator> ps5 <decrypted PS5 save zip> [its saves, or -] [where to save]
                            [--normal-ps5] [--per-save | --all-in-one]
   emulator -> emulator:  gta6save <emulator> <emulator> [its saves, or -] [where to save]
+  Xbox -> emulator:      gta6save xbox <emulator> [Xbox backup folder, or -] [where to save]
+  Xbox -> PS5:           gta6save xbox ps5 <decrypted PS5 save zip> [Xbox backup folder, or -] [where to save]
+  emulator -> Xbox:      gta6save <emulator> xbox [its saves, or -] [Xbox backup folder]
+  PS5 -> Xbox:           gta6save ps5 xbox <decrypted PS5 save> [Xbox backup folder]
+
+  Xbox: the cloud saves of the account signed in to the Xbox app on this PC. A backup zip of them is
+        always made first (default folder: Documents\\GTA6 Save to Anything\\Xbox backups). Saves sent to
+        the Xbox replace the same slots there; your Xbox needs a save in each slot you bring over.
+        Quit GTA VI on the Xbox first.
+        BETA: experimental and NOT tested with real GTA VI Xbox saves yet. It uses Xbox Live in a way
+        Microsoft doesn't officially support. Use it at your own risk.
 
   its saves:      a data folder, a save folder or a save zip. - (or nothing) = the one on this PC.
   where to save:  Victory: your game's Saves folder (or a .zip name). Mandy: any folder (or a .zip name).
@@ -65,6 +87,7 @@ fn usage_error(msg: &str) -> Error {
 /// Where the saves go when no place was given: a direct emulator's data folder on this PC, else `cwd`.
 pub fn default_target(to: Side, cwd: &Path) -> Result<PathBuf> {
     match to {
+        Side::Xbox => Ok(xbox::default_backup_dir()),
         Side::Pc(e) if e.is_direct() => e.data_folder().ok_or_else(|| {
             Error::user(format!(
                 "{d}'s data folder wasn't found on this PC. Give it as the place to save ({}).\nStart the game in {d} once if it has never run.",
@@ -93,8 +116,37 @@ pub fn ps5_options(flags: &[String]) -> Options {
 /// decrypted PS5 save (the saves when coming from the PS5, the template when going to it). Returns the
 /// result's path, how many saves, the skipped ones, and the "what next" text.
 pub fn convert(from: Side, to: Side, ps5: Option<&Path>, source: Option<&Path>, target: &Path, opts: Options, log: Log) -> Result<(PathBuf, usize, Vec<String>, String)> {
+    let backups = |p: Option<&Path>| p.map(Path::to_path_buf).unwrap_or_else(xbox::default_backup_dir);
     match (from, to) {
         (Side::Ps5, Side::Ps5) => Err(Error::user("Both sides are the PS5. Pick a PC emulator on one side.")),
+        (Side::Xbox, Side::Xbox) => Err(Error::user("Both sides are the Xbox. Pick the PS5 or a PC emulator on one side.")),
+        (Side::Xbox, Side::Pc(e)) => {
+            let d = xbox::download(&backups(source), log)?;
+            let p = params::load(log)?;
+            let (slots, skipped) = emu_to_emu::check_saves(&p, &d.saves, log)?;
+            let o = ps5_to_victory::deliver(slots, skipped, target, e, "Xbox", log)?;
+            Ok((o.zip, o.converted, o.skipped, ps5_to_victory::next_steps(e)))
+        }
+        (Side::Xbox, Side::Ps5) => {
+            let ps5 = ps5.ok_or_else(|| Error::user("Choose your decrypted PS5 save zip (from YOUR PS5)."))?;
+            let d = xbox::download(&backups(source), log)?;
+            log("");
+            let o = victory_to_ps5::run(ps5, Some(&d.zip), target, opts, log)?;
+            let (main, more) = victory_to_ps5::next_steps(opts, o.converted);
+            Ok((o.zip, o.converted, o.skipped, format!("{}\n{}", main, more)))
+        }
+        (Side::Ps5, Side::Xbox) => {
+            let ps5 = ps5.ok_or_else(|| Error::user("Choose your decrypted PS5 save."))?;
+            let (slots, skipped) = ps5_to_victory::convert_ps5(ps5, log)?;
+            let o = xbox::send(slots, skipped, target, "PS5", log)?;
+            Ok((o.zip, o.converted, o.skipped, xbox::NEXT_STEPS.to_string()))
+        }
+        (Side::Pc(e), Side::Xbox) => {
+            let (slots, skipped) = emu_to_emu::read_checked(source, e, log)?;
+            let what = if e == Emu::Other { "emulator" } else { e.display() };
+            let o = xbox::send(slots, skipped, target, what, log)?;
+            Ok((o.zip, o.converted, o.skipped, xbox::NEXT_STEPS.to_string()))
+        }
         (Side::Ps5, Side::Pc(e)) => {
             let ps5 = ps5.ok_or_else(|| Error::user("Choose your decrypted PS5 save."))?;
             let o = ps5_to_victory::run(ps5, target, e, log)?;
