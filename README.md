@@ -27,6 +27,30 @@ real Xbox saves, but sending saves to a real Xbox is not tested yet. Read [the w
 
 ---
 
+## See what is inside your saves
+
+![The Saves page: every save with its picture, name and story progress](docs/images/m3-saves.png)
+
+The **Saves** page (left side of the window) shows what is in any GTA VI save **before** you move it: open your decrypted PS5 save,
+an emulator's saves (the ones on this PC are one click away), a Victory / Mandy save zip, or an Xbox backup, or drop one on the window.
+For every story save you see:
+
+- **the picture**: the PS5 save's own icon (`sce_sys/icon0.png`), or a picture stored inside the save data
+- **the name** the game's load menu shows, for example *Building a Life*
+- **the story progress** (the percentage the load menu shows) and **when it was saved**
+- **the slot** (Slot 1, 2, ... or the autosave) and whether it is a PS5 or an Xbox / PC save
+- **every integrity check**: the header checksum, the integrity trailer, the encryption, the sizes and the block index
+
+Click a save for all its details. Saves are only read, never changed. After a conversion, **View the result** opens the saves that were made.
+
+![A save's details](docs/images/m3-saves-detail.png)
+
+The window follows Material Design 3, in a dark and a light theme (the sun / moon button at the top right):
+
+![Converting, in the new design](docs/images/m3-convert-done.png)
+
+---
+
 ## Which emulators work
 
 | Emulator | How the saves get in | Where it keeps its saves (the app finds them by itself) | Tested |

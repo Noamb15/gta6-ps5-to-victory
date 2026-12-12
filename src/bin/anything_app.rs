@@ -15,15 +15,19 @@
 
 #![windows_subsystem = "windows"]
 
+#[path = "../gui/m3.rs"]
+mod m3;
 #[path = "../gui/ui.rs"]
 mod ui;
+#[path = "../gui/viewer.rs"]
+mod viewer;
 
 use gta6save::cli::{self, Side};
 use gta6save::victory::Emu;
 use gta6save::xbox;
 use gta6save::victory_to_ps5::{self, Console, Options, Pack};
 use std::path::{Path, PathBuf};
-use ui::{Color32, Converter, Dialogs, Done, Job, Look, Settings, Theme};
+use ui::{Converter, Dialogs, Done, Job, Look, Settings};
 
 const XBOX_READ_WARNING: &str = "Not tested with real GTA VI Xbox saves yet, and it uses Xbox Live in a way Microsoft doesn't officially support, so it may stop working. Downloading only READS your Xbox cloud saves: it never changes anything on your Xbox. Use it at your own risk.";
 const XBOX_SEND_WARNING: &str = "Not tested with real GTA VI Xbox saves yet, and it uses Xbox Live in a way Microsoft doesn't officially support. Sending REPLACES saves on your Xbox, and if something goes wrong your Xbox may not load them. All your Xbox cloud saves are backed up first: keep that zip. Use it at your own risk.";
@@ -389,25 +393,6 @@ impl Converter for App {
             steps: self.steps().into_iter().map(|s| self.step_text(s)).collect(),
             options,
             icon: include_bytes!("../../assets/anything.rgba"),
-            theme: Theme {
-                background: include_bytes!("../../assets/sunset-bg.png"),
-                header: include_bytes!("../../assets/anything-header.png"),
-                card: Color32::from_rgba_unmultiplied(24, 8, 44, 215),
-                card_line: Color32::from_rgba_unmultiplied(255, 79, 163, 110),
-                done_line: Color32::from_rgb(0x19, 0xE6, 0xC1),
-                badge: Color32::from_rgb(0xFF, 0x2D, 0x9B),
-                done_badge: Color32::from_rgb(0x12, 0xB8, 0x9B),
-                field: Color32::from_rgba_unmultiplied(8, 2, 18, 190),
-                field_line: Color32::from_rgba_unmultiplied(255, 140, 200, 60),
-                button: Color32::from_rgba_unmultiplied(255, 79, 163, 60),
-                button_line: Color32::from_rgb(0xFF, 0x4F, 0xA3),
-                go: (Color32::from_rgb(0xFF, 0x4F, 0xA3), Color32::from_rgb(0xFF, 0x92, 0x48)),
-                chip: (Color32::from_rgba_unmultiplied(255, 45, 155, 70), Color32::from_rgb(0xFF, 0x4F, 0xA3), Color32::from_rgb(0xFF, 0xE3, 0xF1)),
-                subtitle: Color32::from_rgb(0xFF, 0xE3, 0xF1),
-                hint: Color32::from_rgb(0xE3, 0xC2, 0xEE),
-                link: Color32::from_rgb(0xFF, 0xB3, 0xDC),
-                footer: Color32::from_rgba_unmultiplied(14, 3, 26, 215),
-            },
         }
     }
     fn values(&self) -> Vec<String> {
@@ -519,6 +504,41 @@ impl Converter for App {
     }
     fn route(&self) -> (usize, usize) {
         (side_index(self.from), side_index(self.to))
+    }
+    fn viewable(&self, i: usize) -> bool {
+        matches!(self.steps().get(i), Some(Step::Ps5) | Some(Step::PcSaves))
+    }
+    /// The saves chosen in the steps, then every emulator's saves found on this PC (emulators that share
+    /// one save folder are shown once, with all their names).
+    fn save_sources(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        let mut add = |label: String, path: String| {
+            if path.is_empty() || !Path::new(&path).exists() {
+                return;
+            }
+            let key = path.to_lowercase();
+            match out.iter_mut().find(|(_, p)| p.to_lowercase() == key) {
+                Some((l, _)) => {
+                    if !l.split(" / ").any(|x| x == label) {
+                        l.push_str(" / ");
+                        l.push_str(&label);
+                    }
+                }
+                None => out.push((label, path)),
+            }
+        };
+        if !self.ps5.is_empty() {
+            add("Your PS5 save".to_string(), self.ps5.clone());
+        }
+        if let (Side::Pc(e), false) = (self.from, self.source.is_empty()) {
+            add(e.display().to_string(), self.source.clone());
+        }
+        for e in Emu::ALL {
+            if e != Emu::Other {
+                add(e.display().to_string(), found_saves(e));
+            }
+        }
+        out
     }
     fn set_route(&mut self, from: usize, to: usize) {
         let all = sides();
