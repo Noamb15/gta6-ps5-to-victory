@@ -9,7 +9,7 @@ Move your **GTA VI story saves** anywhere, with **one app**:
 - **PC ➜ PS5:** take your PC progress back to your PS5.
 - **PC ➜ PC:** move your saves from one emulator to another (for example VODKA ➜ LarpCity, or Mandy ➜ Victory).
 - **Xbox ⇄ anything (BETA: Xbox ➜ PC works in game, sending to an Xbox is not tested on a real one yet):** Xbox Series X|S ⇄ PS5, and Xbox ⇄ every
-  emulator, through the Xbox cloud. Only in the [3.2.0 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.0-beta). See [Xbox Series X|S (BETA)](#xbox-series-xs-beta).
+  emulator, through the Xbox cloud. Only in the [3.2.1 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.1-beta). See [Xbox Series X|S (BETA)](#xbox-series-xs-beta).
 
 All these PC emulators run the Xbox Series build of GTA VI and keep the **same save files**, so your saves move between any of them.
 It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
@@ -17,7 +17,7 @@ It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsav
 ## **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe)**
 
 This is the stable version (PS5 and the 15 emulators, no Xbox).
-**Xbox Series X|S is in the [⚠ 3.2.0 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.0-beta) only:** Xbox ➜ PC works with
+**Xbox Series X|S is in the [⚠ 3.2.1 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.1-beta) only:** Xbox ➜ PC works with
 real Xbox saves, but sending saves to a real Xbox is not tested yet. Read [the warnings](#xbox-series-xs-beta) first.
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)
@@ -29,25 +29,25 @@ real Xbox saves, but sending saves to a real Xbox is not tested yet. Read [the w
 
 ## See what is inside your saves
 
-![The Saves page: every save with its picture, name and story progress](docs/images/m3-saves.png)
+![The Saves page: every save with its name and story progress](docs/images/m3-saves.png)
 
 The **Saves** page (left side of the window) shows what is in any GTA VI save **before** you move it: open your decrypted PS5 save,
 an emulator's saves (the ones on this PC are one click away), a Victory / Mandy save zip, or an Xbox backup, or drop one on the window.
 For every story save you see:
 
-- **the picture**: the PS5 save's own icon (`sce_sys/icon0.png`), or a picture stored inside the save data
 - **the name** the game's load menu shows, for example *Building a Life*
 - **the story progress** (the percentage the load menu shows) and **when it was saved**
 - **the slot** (Slot 1, 2, ... or the autosave) and whether it is a PS5 or an Xbox / PC save
 - **every integrity check**: the header checksum, the integrity trailer, the encryption, the sizes and the block index
 
+PS5 saves show the GTA VI picture the PS5 uses for them. PC and Xbox saves have no picture inside, so they show a sunset.
 Click a save for all its details. Saves are only read, never changed. After a conversion, **View the result** opens the saves that were made.
 
 ![A save's details](docs/images/m3-saves-detail.png)
 
-The window follows Material Design 3, in a dark and a light theme (the sun / moon button at the top right):
+The window's design and the Saves page were made by [PonyTrap420](https://github.com/PonyTrap420). It follows Material Design 3, in a dark and a light theme (the sun / moon button at the top right):
 
-![Converting, in the new design](docs/images/m3-convert-done.png)
+![The Saves page in the light theme](docs/images/m3-saves-light.png)
 
 ---
 
@@ -75,8 +75,11 @@ The window follows Material Design 3, in a dark and a light theme (the sun / moo
 These are the builds on [PortWatch](https://portwatch-vi.xyz/)'s ranking, plus Victory and Mandy, and the next five that players
 there got to "playable" (ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580 and Leila).
 Two ranked builds have no public code to check: **Gimmzy** (not on GitHub) and **larp-xmem** (taken down). For them, or any new build,
-pick **Another emulator** and choose its `data` folder. The app only writes there if the saves already in that folder use the same layout,
+pick **Another emulator** and choose its `data` folder (**Folder…**). Under **From** you can also pick a save zip with **Zip…**,
+for example a backup zip the app made. The app only writes there if the saves already in that folder use the same layout,
 so start the game in it and save once first.
+
+![Another emulator: choose a save zip or its folder](docs/images/anything-zip-button.png)
 
 **"✔ checked against its save code"** means: I read each emulator's own save code (`xgamesave.rs`). The folder names, the files
 (`0`, `1`, `manifest`) and the rule for which save version loads are **the same in all of them**. Every install is then tested on copies
@@ -106,7 +109,7 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
 ![From and To: the PS5, the Xbox and every emulator](docs/images/anything-dropdown.png)
 
 **2. Fill in the steps.** They change with your choice. Most of them are **filled in by themselves**: the app finds each emulator's
-   saves and data folder on its own. If one is empty, press **Choose...**.
+   saves and data folder on its own. If one is empty, press **Choose…**.
 
 | From ➜ To | Steps |
 |---|---|
@@ -167,12 +170,12 @@ so the app puts your saves **straight into the emulator's save folder**, careful
 setting (`LARP_DATA_DIR`, `VICTORY_DATA_DIR`, `DARNER_DATA_DIR`, `LEONIDA_DATA_DIR`, `KN_DATA_DIR`, `LEILA_DATA_DIR`) if you set one,
 in Leila's install folder from its launcher settings, and for LarpCity, MiniXS, larp-amd, ReVictory-RDNA3 and kestrel-next
 also in a `Larp`, `MiniXS` or `larp-amd` folder on your Desktop, Downloads, Documents, `C:\Games`, `D:\Games`, `C:\` or `D:\`.
-If it can't find it, press **Choose...** and pick the folder that has `7952987A` in it (start the game in the emulator once if it has never run).
+If it can't find it, press **Choose…** and pick the folder that has `7952987A` in it (start the game in the emulator once if it has never run).
 
 ## PC ➜ PC: from one emulator to another
 
 Pick the emulator your saves are in under **From**, and the one you want them in under **To**. The first step already shows your saves,
-found by themselves. You can also **Choose...** a data folder, a Victory export zip (F1 ➜ EXPORT SAVE) or a Mandy backup zip.
+found by themselves. You can also **Choose…** a data folder, a Victory export zip (F1 ➜ EXPORT SAVE) or a Mandy backup zip.
 
 ![VODKA to LarpCity, done](docs/images/anything-vodka-to-larpcity-done.png)
 
@@ -192,13 +195,12 @@ settings of the emulator you put them into stay as they are.
 >   GTA VI lists all 10, and a save was loaded and played. That is one tester so far; the other emulators use the same files.
 > - **Not tested on a real console yet:** PC or PS5 ➜ Xbox (only against a stand-in for the Xbox cloud that follows the same
 >   rules), and Xbox ➜ PS5 (the files convert correctly, but nobody has loaded one on a PS5 yet).
-> - The app still shows the older "not tested with real GTA VI Xbox saves" warning. The next version will update it.
 > - **Sending to the Xbox replaces saves there.** If something goes wrong, your Xbox may not load them. The app backs up
 >   **all** your Xbox cloud saves first: **keep that zip**, it's how you undo.
 > - **Unofficial:** it uses Xbox Live the way the console does, which Microsoft doesn't officially support. It may stop
 >   working at any time if Microsoft changes something.
 > - **Downloading (Xbox ➜ PC or PS5) only reads** your cloud saves and never changes anything on your Xbox, so it's the safe way to try it first.
-> - It's only in the **[3.2.0 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.0-beta)**. The normal download is the stable version without Xbox.
+> - It's only in the **[3.2.1 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.1-beta)**. The normal download is the stable version without Xbox.
 >
 > **If you try it, please tell me in an [issue](https://github.com/Noamb15/gta6-ps5-to-victory/issues) how it went** (Xbox Series X or S, which direction, did it load).
 
@@ -235,7 +237,8 @@ Your profile and settings files on the Xbox stay as they are.
 
 Before sending, the app asks **"Send to your Xbox? (BETA)"** and only goes on if you click **Yes**.
 
-**To undo:** pick **From: Another emulator**, **drop the backup zip** (the one named `… before … import …`) on the window,
+**To undo:** pick **From: Another emulator**, press **Zip…** and choose the backup zip
+(the one named `… before … import …`; dropping it on the window works too),
 pick **To: Xbox Series X|S** and press **Send to Xbox**.
 
 ![VODKA to Xbox, done](docs/images/anything-vodka-to-xbox-done.png)
@@ -326,7 +329,7 @@ It's used as the template: a PS5 save holds files only your PS5 account can make
    You can switch between **All in one zip** and **One zip per save** for either PS5. The app remembers your choices.
 
    Step 1 already shows your emulator's saves, found by themselves. To use a zip instead (Victory: F1 ➜ EXPORT SAVE;
-   Mandy: Saves ➜ Back up), press **Choose...** there. Then choose your **decrypted PS5 save zip**, and where to save the new zip.
+   Mandy: Saves ➜ Back up), press **Choose…** there. Then choose your **decrypted PS5 save zip**, and where to save the new zip.
    If you pick the wrong zip (a PC save instead of your PS5 save, or the other way round), it tells you and asks again.
 
 **2. Press Convert to PS5.** You get **`Victory save for PS5 (Garlic import).zip`**. It holds **only what Garlic needs**: one folder per save
@@ -425,7 +428,7 @@ gta6save ps5 xbox <decrypted PS5 save> [backup folder]
 `-` (or nothing) means the emulator's saves on this PC. Left out, **where to save** is the emulator's data folder (found by itself),
 or the current folder for Victory, Mandy and the PS5. For the Xbox, the **backup folder** is where the backup zips of your Xbox cloud
 saves go (`Documents\GTA6 Save to Anything\Xbox backups` if left out). The Xbox commands are only in the
-[3.2.0 BETA](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.0-beta) (experimental, see the warnings above). `gta6save --help` shows all of it. The older forms
+[3.2.1 BETA](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.1-beta) (experimental, see the warnings above). `gta6save --help` shows all of it. The older forms
 (`gta6save ps5-to-victory …` and `gta6save victory-to-ps5 …`, with `--mandy`, `--vodka`, `--larpcity` or any emulator name) still work.
 
 `GTA6-Save-to-Anything.exe` takes the same arguments: then it runs without a window and writes `gta6-save-to-anything.log` next to the result.
@@ -440,7 +443,7 @@ saves go (`Documents\GTA6 Save to Anything\Xbox backups` if left out). The Xbox 
 | `uses save format version N` / `unusual save flags` | Your save comes from a game update this tool doesn't know yet. Please open an issue. |
 | `may come from a game region or update this tool does not support yet` | Every save failed its checks. Please open an issue with the messages. |
 | `… is running. Close the emulator (and the game) first` | Close the emulator you're putting the saves into, then press Convert again. |
-| `… save folder wasn't found` | Press **Choose...** and pick the emulator's `data` folder (the one with `7952987A` in it). Start the game in it once if it has never run. |
+| `… save folder wasn't found` | Press **Choose…** and pick the emulator's `data` folder (the one with `7952987A` in it). Start the game in it once if it has never run. |
 | `… use the same save folder here, so they already share these saves` | Nothing to do: both emulators read the same saves. |
 | `There are no saves in that folder yet` (another emulator) | Start the game in that emulator and save once, then try again. |
 | `… use a layout this tool does not know` | The emulator or the game changed its save format. The tool stops so nothing breaks. Please open an issue. |

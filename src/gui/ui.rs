@@ -155,6 +155,8 @@ pub struct TestScript {
     pub stay_open: bool,
     /// answer "No" to every confirm question (default: "Yes")
     pub decline: bool,
+    /// answer a step that has both buttons with its "Zip..." button (from `open`) instead of "Folder..."
+    pub zip_button: bool,
     /// choices to pick before anything else (index of the choice for each option card)
     pub options: Vec<usize>,
     /// the route to pick first: (from, to)
@@ -191,6 +193,7 @@ impl TestScript {
             report: s("report"),
             stay_open: v.get("stay_open").and_then(|x| x.as_bool()).unwrap_or(false),
             decline: v.get("decline").and_then(|x| x.as_bool()).unwrap_or(false),
+            zip_button: v.get("zip_button").and_then(|x| x.as_bool()).unwrap_or(false),
             options: v.get("options").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as usize)).collect()).unwrap_or_default(),
             height: v.get("height").and_then(|x| x.as_f64()).map(|h| h as f32),
             view: s("view"),
@@ -417,6 +420,15 @@ pub trait Converter {
     fn values(&self) -> Vec<String>;
     /// Opens the dialog for step `i`. True when something was chosen.
     fn choose(&mut self, i: usize, d: &mut Dialogs) -> bool;
+    /// True when step `i` takes a zip as well as a folder: it then has a "Zip..." button next to "Folder..."
+    /// (a Windows file window can pick files or folders, not both).
+    fn takes_zip_too(&self, _i: usize) -> bool {
+        false
+    }
+    /// Opens the zip dialog of a step that takes both. True when something was chosen.
+    fn choose_zip(&mut self, _i: usize, _d: &mut Dialogs) -> bool {
+        false
+    }
     /// The questions asked when the window opens.
     fn first_run(&mut self, d: &mut Dialogs) -> bool;
     fn on_drop(&mut self, path: &str, d: &mut Dialogs);
@@ -705,7 +717,11 @@ impl<C: Converter> Shell<C> {
             Shot::Chosen => {
                 for i in 0..self.look.steps.len() {
                     if self.conv.values()[i].is_empty() || i > 0 {
-                        self.conv.choose(i, &mut self.dialogs);
+                        if self.conv.takes_zip_too(i) && self.dialogs.test.as_ref().is_some_and(|t| t.zip_button) {
+                            self.conv.choose_zip(i, &mut self.dialogs);
+                        } else {
+                            self.conv.choose(i, &mut self.dialogs);
+                        }
                     }
                 }
                 self.shot = Shot::Running;
@@ -975,8 +991,9 @@ impl<C: Converter> Shell<C> {
                     .selected_text(RichText::new(shown).font(m3::body_large()).color(s.on_surface))
                     .show_ui(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.spacing_mut().interact_size.y = 30.0;
-                        ui.spacing_mut().button_padding = Vec2::new(12.0, 5.0);
+                        // 18 choices: tight rows, so the whole list shows without scrolling
+                        ui.spacing_mut().interact_size.y = 21.0;
+                        ui.spacing_mut().button_padding = Vec2::new(12.0, 0.0);
                         let v = ui.visuals_mut();
                         v.selection.bg_fill = s.secondary_container;
                         v.selection.stroke = Stroke::new(1.0, s.on_secondary_container);
@@ -984,7 +1001,7 @@ impl<C: Converter> Shell<C> {
                         v.widgets.hovered.bg_stroke = Stroke::NONE;
                         v.widgets.inactive.bg_stroke = Stroke::NONE;
                         for (k, c) in choices.iter().enumerate() {
-                            ui.selectable_value(value, k, RichText::new(*c).font(m3::body_large()));
+                            ui.selectable_value(value, k, RichText::new(*c).font(m3::body_medium()));
                         }
                     });
             });
@@ -1056,6 +1073,7 @@ impl<C: Converter> Shell<C> {
         let values = self.conv.values();
         let steps = self.look.steps.clone();
         let mut chose: Option<usize> = None;
+        let mut chose_zip: Option<usize> = None;
         let mut view: Option<String> = None;
         if !steps.is_empty() {
             let ready = values.iter().filter(|v| !v.is_empty()).count();
@@ -1100,7 +1118,9 @@ impl<C: Converter> Shell<C> {
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
                                 let can_view = done && self.conv.viewable(i);
-                                let reserve = 132.0 + if can_view { 48.0 } else { 0.0 };
+                                // a Windows file window picks files or folders, not both: such a step has two buttons
+                                let both = self.conv.takes_zip_too(i);
+                                let reserve = if both { 228.0 } else { 132.0 } + if can_view { 48.0 } else { 0.0 };
                                 let w = (ui.available_width() - reserve).max(120.0);
                                 let shown = if done { value.clone() } else { "Not chosen yet".to_string() };
                                 let is_dir = Path::new(&value).is_dir();
@@ -1116,10 +1136,13 @@ impl<C: Converter> Shell<C> {
                                                 egui::Label::new(RichText::new(&shown).font(m3::body_medium()).color(if done { s.on_surface } else { m3::alpha(s.on_surface_variant, 0.7) }))
                                                     .truncate(),
                                             )
-                                            .on_hover_text(if done { value.as_str() } else { "Press Choose… to pick it" });
+                                            .on_hover_text(if done { value.as_str() } else if both { "Press Zip… or Folder… to pick it" } else { "Press Choose… to pick it" });
                                         });
                                     });
-                                if m3::button(ui, ButtonKind::Tonal, Some(icon::FOLDER_OPEN), "Choose…", !busy).clicked() {
+                                if both && m3::button(ui, ButtonKind::Tonal, Some(icon::FILE), "Zip…", !busy).clicked() {
+                                    chose_zip = Some(i);
+                                }
+                                if m3::button(ui, ButtonKind::Tonal, Some(icon::FOLDER_OPEN), if both { "Folder…" } else { "Choose…" }, !busy).clicked() {
                                     chose = Some(i);
                                 }
                                 if can_view && m3::icon_button(ui, IconButtonKind::Standard, icon::PICTURE, "See what is inside these saves", true).clicked() {
@@ -1131,7 +1154,9 @@ impl<C: Converter> Shell<C> {
                 }
             });
         }
-        if let Some(i) = chose {
+        if let Some(i) = chose_zip {
+            self.conv.choose_zip(i, &mut self.dialogs);
+        } else if let Some(i) = chose {
             self.conv.choose(i, &mut self.dialogs);
         }
         if let Some(p) = view {

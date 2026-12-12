@@ -150,7 +150,7 @@ fn interactive() -> i32 {
         source = if s.is_empty() { found } else { Some(PathBuf::from(s)) };
     }
     if from == Side::Xbox || to == Side::Xbox {
-        println!("BETA: Xbox support is experimental and NOT tested with real GTA VI Xbox saves yet.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n");
+        println!("BETA: Xbox support is experimental and NOT tested for sending saves to a real Xbox yet\n(getting saves from an Xbox to a PC works in game).\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n");
         println!(
             "Xbox: this uses the account signed in to the Xbox app on this PC (the one you play GTA VI on).\nOn the Xbox: save, quit GTA VI and wait a minute for the cloud sync. A backup of your Xbox cloud\nsaves goes to {} first.",
             gta6save::xbox::default_backup_dir().to_string_lossy()

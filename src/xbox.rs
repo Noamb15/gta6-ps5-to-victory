@@ -756,7 +756,7 @@ fn write_backup(files_: &[CloudFile], dir: &Path, name: &str, gamertag: &str, lo
          xbox-cloud\\  every file as it is in the Xbox cloud.\r\n\
          saves\\       the story saves ({}) the way the PC emulators keep them.\r\n\r\n\
          To put these saves back on the Xbox: in GTA 6 Save to Anything pick From \"Another emulator\",\r\n\
-         drop this zip on the window, pick To \"Xbox\" and press Convert.\r\n",
+         choose this zip (the Zip... button, or drop it on the window), pick To \"Xbox\" and press Convert.\r\n",
         gamertag,
         chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
         if slots.is_empty() { "none".to_string() } else { slots.join(", ") }
@@ -785,7 +785,7 @@ fn when(ts: u64) -> String {
 
 /// Downloads every GTA VI cloud save of the Xbox app's account into a backup zip in `backup_dir`.
 /// Said at the start of every Xbox run.
-const BETA_NOTE: &str = "BETA: Xbox support is experimental and NOT tested with real GTA VI Xbox saves yet.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n";
+const BETA_NOTE: &str = "BETA: Xbox support is experimental and NOT tested for sending saves to a real Xbox yet\n(getting saves from an Xbox to a PC works in game).\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n";
 
 pub fn download(backup_dir: &Path, log: Log) -> Result<Downloaded> {
     log(BETA_NOTE);
@@ -909,7 +909,7 @@ pub fn send(slots: Vec<(String, Vec<u8>)>, mut skipped: Vec<String>, backup_dir:
                 "\nDone! Your saves are in {}'s Xbox cloud saves now.\nOn your Xbox: start GTA VI (it gets the cloud saves first) and load your save.\n"
             , gamertag));
             log(&format!(
-                "To undo: in this app pick From \"Another emulator\", drop the backup zip\n  {}\non the window, pick To \"Xbox\" and press Convert.\n",
+                "To undo: in this app pick From \"Another emulator\", choose the backup zip\n  {}\n(the Zip... button, or drop it on the window), pick To \"Xbox\" and press Convert.\n",
                 zip.to_string_lossy()
             ));
             Ok(Outcome { zip, converted: n, skipped })

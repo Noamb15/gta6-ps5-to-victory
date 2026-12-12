@@ -7,8 +7,8 @@
 //! Where each part comes from:
 //!   - name:       the ASAV header's title (UTF-16 at 0x28), e.g. "Building a Life"; on the PS5 the
 //!                 SUBTITLE in sce_sys/param.sfo is used when the header has none
-//!   - percentage: the 4-byte "list" value at 0x154 of the header, which the game also copies into
-//!                 param.sfo's SAVEDATA_LIST_PARAM (the PS5 load menu's "(17%)" comes from it)
+//!   - percentage: the 4-byte float at 0x158 of the header, e.g. 16.83. The game's load menu shows it
+//!                 rounded, "Building a Life (17%)" (see `menu_percent`)
 //!   - picture:    the PS5 save's sce_sys/icon0.png; for other saves, a picture stored inside the
 //!                 decrypted save data (JPEG / PNG, raw or base64) when there is one
 //!   - saved at:   the header's timestamp (0x20, Unix seconds)
@@ -113,22 +113,16 @@ pub struct Inspection {
     pub notes: Vec<String>,
 }
 
-/// The completion percentage stored in the 4-byte list value. The game writes the PS5 menu's
-/// "(17%)" from it; it is read as a whole number, else as a float, else in hundredths.
-pub fn percent_from(raw: [u8; 4]) -> Option<f32> {
-    let u = u32::from_le_bytes(raw);
-    if u <= 100 {
-        return Some(u as f32);
-    }
-    let f = f32::from_le_bytes(raw);
-    if f.is_normal() && f >= 0.1 && f <= 100.0 {
-        return Some(f);
-    }
-    if u <= 10_000 {
-        return Some(u as f32 / 100.0);
-    }
-    let low = (u & 0xFF) as f32;
-    (low <= 100.0).then_some(low)
+/// The story progress in a save's header: a 4-byte float at 0x158, 0 to 100 (59.4 = "59%" in the game).
+pub fn progress_of(save: &[u8]) -> Option<f32> {
+    let f = f32::from_le_bytes(save.get(0x158..0x15C)?.try_into().ok()?);
+    (0.0..=100.0).contains(&f).then_some(f)
+}
+
+/// The whole number GTA VI's load menu shows for a progress value. It rounds twice: to one decimal, then to a
+/// whole number (53.46 -> 53.5 -> "54%"; checked against the menu with 10 real saves).
+pub fn menu_percent(p: f32) -> u32 {
+    ((p as f64 * 10.0).round() / 10.0).round() as u32
 }
 
 /// A "(17%)" or "17%" in the save's name, if the game put one there.
@@ -235,11 +229,11 @@ pub fn inspect(path: &Path, decrypt: bool) -> Result<Inspection> {
                 title = s;
             }
         }
-        let percent = percent_in_title(&title).or_else(|| victory_to_ps5::list_param(&data).and_then(percent_from));
+        let percent = progress_of(&data).or_else(|| percent_in_title(&title));
         let image = icons
             .get(&folder)
             .or_else(|| icons.get(&folder_of(&folder)))
-            .map(|b| SaveImage { bytes: b.clone(), kind: ImageKind::Png, origin: "sce_sys/icon0.png (PS5 save icon)".into() })
+            .map(|b| SaveImage { bytes: b.clone(), kind: ImageKind::Png, origin: "sce_sys/icon0.png (the PS5's save icon)".into() })
             .or(inner_image);
         let platform = match header.version {
             1 => Platform::Ps5,
@@ -385,7 +379,7 @@ mod tests {
             h[0x28 + 2 * k..0x2A + 2 * k].copy_from_slice(&u.to_le_bytes());
         }
         h[0x128..0x128 + slot.len()].copy_from_slice(slot.as_bytes());
-        asav::put_u32(&mut h, 0x154, list);
+        h[0x158..0x15C].copy_from_slice(&(list as f32).to_le_bytes());
         asav::put_u32(&mut h, 0x168, (HDR + body_len) as u32);
         let c = asav::header_checksum(&h);
         asav::put_u32(&mut h, 0x160, c);
@@ -549,9 +543,17 @@ mod tests {
 
     #[test]
     fn percent_values() {
-        assert_eq!(percent_from(17u32.to_le_bytes()), Some(17.0));
-        assert_eq!(percent_from(42.5f32.to_le_bytes()), Some(42.5));
-        assert_eq!(percent_from(1750u32.to_le_bytes()), Some(17.5));
+        let mut h = vec![0u8; HDR];
+        h[0x154..0x158].copy_from_slice(&0x1c548100u32.to_le_bytes()); // another value, not the progress
+        h[0x158..0x15C].copy_from_slice(&[0xd7, 0xa3, 0x86, 0x41]); // from a real "Building a Life (17%)" save
+        assert_eq!(progress_of(&h).map(menu_percent), Some(17));
+        h[0x158..0x15C].copy_from_slice(&f32::NAN.to_le_bytes());
+        assert_eq!(progress_of(&h), None);
+        assert_eq!(progress_of(&h[..0x150]), None);
+        // what the game's load menu showed for real saves
+        for (p, shown) in [(59.40, 59), (57.42, 57), (53.46, 54), (48.51, 49), (37.62, 38), (30.69, 31), (27.72, 28), (17.82, 18), (15.84, 16), (6.93, 7)] {
+            assert_eq!(menu_percent(p), shown);
+        }
         assert_eq!(percent_in_title("Building a Life (17%)"), Some(17.0));
         assert_eq!(percent_in_title("Building a Life"), None);
     }

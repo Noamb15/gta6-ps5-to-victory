@@ -61,8 +61,8 @@ pub const USAGE: &str = "GTA VI save converter: PS5 <-> Xbox <-> any PC emulator
         always made first (default folder: Documents\\GTA6 Save to Anything\\Xbox backups). Saves sent to
         the Xbox replace the same slots there; your Xbox needs a save in each slot you bring over.
         Quit GTA VI on the Xbox first.
-        BETA: experimental and NOT tested with real GTA VI Xbox saves yet. It uses Xbox Live in a way
-        Microsoft doesn't officially support. Use it at your own risk.
+        BETA: experimental. Xbox -> PC works in game; sending saves to a real Xbox is NOT tested yet.
+        It uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.
 
   its saves:      a data folder, a save folder or a save zip. - (or nothing) = the one on this PC.
   where to save:  Victory: your game's Saves folder (or a .zip name). Mandy: any folder (or a .zip name).

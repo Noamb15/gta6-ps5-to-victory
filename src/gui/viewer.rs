@@ -32,11 +32,13 @@ pub struct Viewer {
     selected: Option<usize>,
     query: String,
     sort: Sort,
+    /// shown for saves without a picture (PC and Xbox saves have none)
+    art: Option<egui::TextureHandle>,
 }
 
 impl Default for Viewer {
     fn default() -> Self {
-        Viewer { state: State::Empty, selected: None, query: String::new(), sort: Sort::Newest }
+        Viewer { state: State::Empty, selected: None, query: String::new(), sort: Sort::Newest, art: None }
     }
 }
 
@@ -78,7 +80,7 @@ fn human_size(n: usize) -> String {
 }
 
 fn percent_text(p: f32) -> String {
-    if (p - p.round()).abs() < 0.05 { format!("{:.0}%", p) } else { format!("{:.1}%", p) }
+    format!("{}%", inspect::menu_percent(p))
 }
 
 /// "Slot 1" for SARC0000, "Autosave" for the autosave.
@@ -165,13 +167,17 @@ impl Viewer {
     pub fn ui(&mut self, ui: &mut egui::Ui, sources: &[(String, String)], dialogs: &mut Dialogs) {
         let ctx = ui.ctx().clone();
         self.poll(&ctx);
+        if self.art.is_none() {
+            let img = SaveImage { bytes: include_bytes!("../../assets/sunset-bg.png").to_vec(), kind: ImageKind::Png, origin: String::new() };
+            self.art = decode(&img).map(|i| ctx.load_texture("no-picture", i, egui::TextureOptions::LINEAR));
+        }
         let s = m3::scheme(&ctx);
         ui.spacing_mut().item_spacing = Vec2::new(8.0, 12.0);
 
         m3::text(ui, "Saves", m3::headline_small(), s.on_surface);
         m3::text(
             ui,
-            "Look inside any GTA VI save before you move it: the name the game shows, your story progress, the picture and when it was saved. Saves are only read, never changed.",
+            "Look inside any GTA VI save before you move it: the name the game shows, your story progress and when it was saved. Saves are only read, never changed.",
             m3::body_medium(),
             s.on_surface_variant,
         );
@@ -310,7 +316,7 @@ impl Viewer {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 for &i in row {
-                    if save_card(ui, &saves[i], textures.get(i).and_then(|t| t.as_ref()), Vec2::new(w, h), img_h).clicked() {
+                    if save_card(ui, &saves[i], textures.get(i).and_then(|t| t.as_ref()).or(self.art.as_ref()), Vec2::new(w, h), img_h).clicked() {
                         clicked = Some(i);
                     }
                 }
@@ -348,9 +354,9 @@ impl Viewer {
                 egui::ScrollArea::vertical().max_height((screen.height() - 140.0).max(240.0)).show(ui, |ui| {
                     // the picture, wide
                     let img_w = ui.available_width();
-                    let img_h = (img_w * 9.0 / 16.0).min(300.0).round();
+                    let img_h = (img_w * 9.0 / 16.0).min(if tex.is_some() { 300.0 } else { 140.0 }).round();
                     let (rect, _) = ui.allocate_exact_size(Vec2::new(img_w, img_h), Sense::hover());
-                    paint_picture(ui.painter(), rect, CornerRadius::same(m3::LG), tex, save, &s, true);
+                    paint_picture(ui.painter(), rect, CornerRadius::same(m3::LG), tex.or(self.art.as_ref()), save, &s, true);
 
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);

@@ -29,9 +29,10 @@ use gta6save::victory_to_ps5::{self, Console, Options, Pack};
 use std::path::{Path, PathBuf};
 use ui::{Converter, Dialogs, Done, Job, Look, Settings};
 
-const XBOX_READ_WARNING: &str = "Not tested with real GTA VI Xbox saves yet, and it uses Xbox Live in a way Microsoft doesn't officially support, so it may stop working. Downloading only READS your Xbox cloud saves: it never changes anything on your Xbox. Use it at your own risk.";
-const XBOX_SEND_WARNING: &str = "Not tested with real GTA VI Xbox saves yet, and it uses Xbox Live in a way Microsoft doesn't officially support. Sending REPLACES saves on your Xbox, and if something goes wrong your Xbox may not load them. All your Xbox cloud saves are backed up first: keep that zip. Use it at your own risk.";
+const XBOX_READ_WARNING: &str = "Xbox to PC works in game (confirmed with real saves from an Xbox Series S); Xbox to PS5 is not tested on a real PS5 yet. It uses Xbox Live in a way Microsoft doesn't officially support, so it may stop working. Downloading only READS your Xbox cloud saves: it never changes anything on your Xbox. Use it at your own risk.";
+const XBOX_SEND_WARNING: &str = "Sending saves to a real Xbox is NOT tested yet, and it uses Xbox Live in a way Microsoft doesn't officially support. Sending REPLACES saves on your Xbox, and if something goes wrong your Xbox may not load them. All your Xbox cloud saves are backed up first: keep that zip. Use it at your own risk.";
 const APP_NAME: &str = "GTA VI Save to Anything";
+const NOT_A_SAVE: &str = "That doesn't look like a GTA VI save from a PC emulator, or a decrypted PS5 save.";
 
 /// What each step asks for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -175,8 +176,29 @@ impl App {
             return false;
         }
         self.source = path.to_string();
-        self.settings.set("source_dir", &ui::dir_of(path));
+        // "another emulator" takes zips and folders: each window opens where the last one of its kind was
+        let key = if self.from == Side::Pc(Emu::Other) && Path::new(path).is_file() { "source_zip_dir" } else { "source_dir" };
+        self.settings.set(key, &ui::dir_of(path));
         true
+    }
+
+    /// "Another emulator": a save zip (an emulator's, or a backup zip this app made) instead of a folder.
+    fn pick_source_zip(&mut self, d: &mut Dialogs) -> bool {
+        let start = match self.settings.get("source_zip_dir") {
+            s if !s.is_empty() => s,
+            _ => ui::downloads(),
+        };
+        loop {
+            let title = format!("{}choose a save zip (from an emulator, or a backup zip this app made)", self.step_of(Step::PcSaves));
+            let Some(p) = d.open_zip(&title, &start) else { return false };
+            if victory_to_ps5::zip_kind(Path::new(&p)).is_none() {
+                d.warn(APP_NAME, NOT_A_SAVE);
+                continue;
+            }
+            if self.use_source(&p, d) {
+                return true;
+            }
+        }
     }
 
     fn pick_ps5(&mut self, d: &mut Dialogs) -> bool {
@@ -292,7 +314,7 @@ impl App {
             ),
             (Step::PcSaves, Side::Pc(Emu::Other), _) => (
                 "Your emulator's saves".into(),
-                "Choose your emulator's data folder (the one with 7952987A in it), or a save zip from it.".into(),
+                "Press Zip… for a save zip (for example a backup zip this app made), or Folder… for your emulator's data folder (the one with 7952987A in it). You can also drop either one on this window.".into(),
             ),
             (Step::PcSaves, Side::Pc(e), _) => (
                 format!("Your {} saves", e.display()),
@@ -355,9 +377,9 @@ impl Converter for App {
             subtitle: "Moves your GTA VI story saves between your PS5, your Xbox and 15 PC emulators, or from one emulator to another.",
             chip: "PS5 ⇄ XBOX ⇄ 15 PC EMULATORS",
             banner: if self.to == Side::Xbox {
-                Some(("Xbox support is BETA: experimental and untested", XBOX_SEND_WARNING, true))
+                Some(("Xbox support is BETA: sending to a real Xbox is untested", XBOX_SEND_WARNING, true))
             } else if self.from == Side::Xbox {
-                Some(("Xbox support is BETA: experimental and untested", XBOX_READ_WARNING, true))
+                Some(("Xbox support is BETA: experimental", XBOX_READ_WARNING, true))
             } else {
                 None
             },
@@ -387,7 +409,7 @@ impl Converter for App {
                     "kestrel-next",
                     "victory-rx580",
                     "Leila",
-                    "Another emulator (choose its folder)",
+                    "Another emulator",
                 ],
             )),
             steps: self.steps().into_iter().map(|s| self.step_text(s)).collect(),
@@ -408,13 +430,23 @@ impl Converter for App {
             None => false,
         }
     }
+    fn takes_zip_too(&self, i: usize) -> bool {
+        self.from == Side::Pc(Emu::Other) && self.steps().get(i) == Some(&Step::PcSaves)
+    }
+    fn choose_zip(&mut self, i: usize, d: &mut Dialogs) -> bool {
+        self.takes_zip_too(i) && self.pick_source_zip(d)
+    }
     // The window opens without asking anything (the route comes first). Test runs answer every step here.
     fn first_run(&mut self, d: &mut Dialogs) -> bool {
         if d.test.is_none() {
             return false;
         }
         for (i, s) in self.steps().into_iter().enumerate() {
-            if self.value(s).is_empty() && !self.choose(i, d) {
+            if !self.value(s).is_empty() {
+                continue;
+            }
+            let zip = self.takes_zip_too(i) && d.test.as_ref().is_some_and(|t| t.zip_button);
+            if !(if zip { self.choose_zip(i, d) } else { self.choose(i, d) }) {
                 return false;
             }
         }
@@ -435,7 +467,7 @@ impl Converter for App {
                 let key = self.dest_key();
                 self.settings.set(&key, path);
             }
-            _ => d.warn(APP_NAME, "That doesn't look like a GTA VI save from a PC emulator, or a decrypted PS5 save."),
+            _ => d.warn(APP_NAME, NOT_A_SAVE),
         }
     }
     fn ready(&self) -> Option<String> {
@@ -460,6 +492,7 @@ impl Converter for App {
                 (Step::Ps5, _, _) => format!("Choose your decrypted PS5 save zip (step {n})."),
                 (Step::PcSaves, Side::Pc(Emu::Victory), _) => format!("No Victory saves on this PC: choose a zip made by F1 › EXPORT SAVE (step {n})."),
                 (Step::PcSaves, Side::Pc(Emu::Mandy), _) => format!("No Mandy saves on this PC: choose a backup zip from the Leonida launcher › Saves (step {n})."),
+                (Step::PcSaves, Side::Pc(Emu::Other), _) => format!("Choose a save zip or your emulator's data folder (step {n})."),
                 (Step::PcSaves, Side::Pc(e), _) => format!("No {} saves found on this PC: choose its data folder (step {n}).", e.display()),
                 (Step::SaveAs, _, _) => format!("Choose where to save the new zip (step {n})."),
                 (Step::PcDest, _, Side::Pc(Emu::Victory)) => format!("Choose where to save it: your game's Saves folder (step {n})."),
@@ -476,7 +509,7 @@ impl Converter for App {
             (
                 "Send to your Xbox? (BETA)".to_string(),
                 format!(
-                    "Xbox support is BETA: experimental, and not tested with real GTA VI Xbox saves yet.\n\n\
+                    "Xbox support is BETA: experimental, and sending saves to a real Xbox is NOT tested yet.\n\n\
                      This REPLACES the same story save slots in your Xbox cloud saves (Xbox Live account: the one signed in \
                      to the Xbox app on this PC). If something goes wrong, your Xbox may not load them.\n\n\
                      First, all your Xbox cloud saves are backed up to:\n{}\nKeep that zip: it is how you undo this.\n\n\
