@@ -1,8 +1,8 @@
 //! GTA6-Save-to-Anything.exe: one window for every direction.
 //!
 //! "From" and "To" pick the two sides: the PS5, or any of the PC emulators (Victory, Mandy, VODKA, LarpCity,
-//! MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem, Darner, or another build with the same save
-//! files). The steps follow the choice:
+//! MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem, Darner, ReVIctory, ReVictory-RDNA3,
+//! kestrel-next, victory-rx580, Leila, or another build with the same save files). The steps follow the choice:
 //!   PS5 -> PC:  your decrypted PS5 save, then where it goes
 //!   PC -> PS5:  your PC saves (found by themselves), your decrypted PS5 save (the template), save as
 //!   PC -> PC:   your PC saves (found by themselves), then where they go
@@ -315,8 +315,8 @@ impl Converter for App {
         Look {
             window_title: APP_NAME,
             title: "GTA VI Save to Anything",
-            subtitle: "Moves your GTA VI story saves between your PS5 and 10 PC emulators, or from one emulator to another.",
-            chip: "PS5 ⇄ 10 PC EMULATORS",
+            subtitle: "Moves your GTA VI story saves between your PS5 and 15 PC emulators, or from one emulator to another.",
+            chip: "PS5 ⇄ 15 PC EMULATORS",
             banner: None,
             go_text: if self.to == Side::Ps5 { "Convert to PS5" } else { "Convert" },
             route: Some((
@@ -334,6 +334,11 @@ impl Converter for App {
                     "JustCity",
                     "VIctory-xmem",
                     "Darner",
+                    "ReVIctory",
+                    "ReVictory-RDNA3",
+                    "kestrel-next",
+                    "victory-rx580",
+                    "Leila",
                     "Another emulator (choose its folder)",
                 ],
             )),

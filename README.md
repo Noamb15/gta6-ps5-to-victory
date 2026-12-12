@@ -1,10 +1,11 @@
-![GTA VI Save to Anything: PS5 ⇄ 10 PC emulators ⇄ each other](docs/images/banner-anything.png)
+![GTA VI Save to Anything: PS5 ⇄ 15 PC emulators ⇄ each other](docs/images/banner-anything-15.png)
 
 # GTA 6 Save to Anything: PS5 ⇄ PC emulators, and emulator ⇄ emulator
 
 Move your **GTA VI story saves** anywhere, with **one app**:
 
-- **PS5 ➜ PC:** play your PS5 progress in Victory, Mandy, VODKA, LarpCity, MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem or Darner.
+- **PS5 ➜ PC:** play your PS5 progress in Victory, Mandy, VODKA, LarpCity, MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem,
+  Darner, ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580 or Leila.
 - **PC ➜ PS5:** take your PC progress back to your PS5.
 - **PC ➜ PC:** move your saves from one emulator to another (for example VODKA ➜ LarpCity, or Mandy ➜ Victory).
 
@@ -34,9 +35,15 @@ It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsav
 | **[JustCity](https://github.com/JustNowaa/JustCity)** | straight into its save folder | `%LOCALAPPDATA%\darner\data` | ✔ checked against its save code |
 | **[VIctory-xmem](https://github.com/lobomfz/VIctory-xmem)** | straight into its save folder | `%LOCALAPPDATA%\victory\data` | ✔ checked against its save code |
 | **Darner** | straight into its save folder | `%LOCALAPPDATA%\darner\data` | ✔ checked through JustCity (a Darner build) |
+| **[ReVIctory](https://github.com/ReTerryDavis/ReVIctory)** | straight into its save folder | `%LOCALAPPDATA%\revictory\data` (its default profile) | ✔ checked against its save code |
+| **[ReVictory-RDNA3](https://github.com/VGLALALA/ReVictory-RDNA3)** | straight into its save folder | the `data` folder in your `ReVictory-RDNA3` folder (its launchers), or `%LOCALAPPDATA%\larp\data` | ✔ checked against its save code |
+| **[kestrel-next](https://github.com/niansi12580/kestrel-next)** | straight into its save folder | the `data` folder in your `kestrel-next` folder (its start script), or `%LOCALAPPDATA%\kestrel-next\data` | ✔ checked against its save code |
+| **[victory-rx580](https://github.com/bymsec/victory-rx580)** | straight into its save folder | `%LOCALAPPDATA%\victory\data` | ✔ checked against its save code |
+| **[Leila](https://github.com/tshadofr/Leila)** | straight into its save folder | the `data` folder in Leila's install folder (`%LOCALAPPDATA%\Leila\data` unless you moved it) | ✔ checked against its save code |
 | **Another emulator** | straight into its save folder | you choose its `data` folder (the one with `7952987A` in it) | ✔ only if its saves look the same |
 
-These are the builds on [PortWatch](https://portwatch-vi.xyz/)'s ranking, plus Victory, Mandy and Darner.
+These are the builds on [PortWatch](https://portwatch-vi.xyz/)'s ranking, plus Victory and Mandy, and the next five that players
+there got to "playable" (ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580 and Leila).
 Two ranked builds have no public code to check: **Gimmzy** (not on GitHub) and **larp-xmem** (taken down). For them, or any new build,
 pick **Another emulator** and choose its `data` folder. The app only writes there if the saves already in that folder use the same layout,
 so start the game in it and save once first.
@@ -45,9 +52,10 @@ so start the game in it and save once first.
 (`0`, `1`, `manifest`) and the rule for which save version loads are **the same in all of them**. Every install is then tested on copies
 of real save folders with that rule. Not every emulator was started with the saves yet: if you try one, please tell me in an issue.
 
-**Some emulators share one save folder.** LarpCity, MiniXS and larp-amd all use `%LOCALAPPDATA%\larp\data` when started without their
-own launcher (so does VODKA), Victory and VIctory-xmem both use `%LOCALAPPDATA%\victory\data`, and JustCity and Darner both use
-`%LOCALAPPDATA%\darner\data`. Two emulators on the same folder already share their saves, and the app tells you so.
+**Some emulators share one save folder.** LarpCity, MiniXS, larp-amd and ReVictory-RDNA3 all use `%LOCALAPPDATA%\larp\data` when
+started without their own launcher (so do VODKA, DelusionFix and bandaid), Victory, VIctory-xmem and victory-rx580 all use
+`%LOCALAPPDATA%\victory\data`, and JustCity and Darner both use `%LOCALAPPDATA%\darner\data`. Two emulators on the same folder already
+share their saves, and the app tells you so. (DelusionFix and bandaid aren't in the list: pick LarpCity for them.)
 
 ## What you need
 
@@ -107,13 +115,13 @@ Mandy backs up your current saves first (a `…-before-restore.zip`), only repla
 
 ### Every other emulator: straight into its save folder
 
-VODKA, LarpCity, MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem, Darner (and "another emulator") have no save import,
+Every emulator but Victory and Mandy (and "another emulator") has no save import,
 so the app puts your saves **straight into the emulator's save folder**, carefully:
 
 - **It backs up the saves that are there first**, to a `save-backups` folder next to the emulator's `data` folder,
   for example `%APPDATA%\app.skuza.vodka\save-backups\VODKA saves before PS5 import <date>.zip`.
-- **It won't write while the emulator runs.** It checks for `vodka.exe`, `larp.exe`, `MiniXS.exe`, `victory.exe`, `victory-amd.exe`
-  and `darner.exe`, and asks you to close it first.
+- **It won't write while the emulator runs.** It checks for `vodka.exe`, `larp.exe`, `MiniXS.exe`, `bandaid.exe`, `victory.exe`,
+  `victory-amd.exe`, `darner.exe`, `kestrel-next.exe` and `leila.exe`, and asks you to close it first.
 - It adds each save **the way the emulator saves by itself**: as a new version, one higher than what's there, so the emulator loads it.
   For LarpCity it also writes the `blobs` file LarpCity keeps next to each save.
 - **Your profile and settings there stay as they are.** Slots you don't bring over stay too.
@@ -122,7 +130,8 @@ so the app puts your saves **straight into the emulator's save folder**, careful
 **To undo:** close the emulator, empty `…\data\7952987A\saves`, and unzip the backup into it.
 
 **Where's my emulator's data folder?** The app looks in the places in the [table above](#which-emulators-work), in the emulator's own
-setting (`LARP_DATA_DIR`, `VICTORY_DATA_DIR`, `DARNER_DATA_DIR`, `LEONIDA_DATA_DIR`) if you set one, and for LarpCity, MiniXS and larp-amd
+setting (`LARP_DATA_DIR`, `VICTORY_DATA_DIR`, `DARNER_DATA_DIR`, `LEONIDA_DATA_DIR`, `KN_DATA_DIR`, `LEILA_DATA_DIR`) if you set one,
+in Leila's install folder from its launcher settings, and for LarpCity, MiniXS, larp-amd, ReVictory-RDNA3 and kestrel-next
 also in a `Larp`, `MiniXS` or `larp-amd` folder on your Desktop, Downloads, Documents, `C:\Games`, `D:\Games`, `C:\` or `D:\`.
 If it can't find it, press **Choose...** and pick the folder that has `7952987A` in it (start the game in the emulator once if it has never run).
 
@@ -137,7 +146,7 @@ Every save is **fully checked** before it's written: it's decrypted, unpacked an
 the PS5 saves. The save itself is copied **byte for byte**. Only story saves move (the `SARC` slots and the autosave): the profile and
 settings of the emulator you put them into stay as they are.
 
-> **Tested:** every emulator to every other one (121 checks), from their real save folders and from save zips, checked with the emulators'
+> **Tested:** every emulator to every other one (252 checks), from their real save folders and from save zips, checked with the emulators'
 > own loading rule on copies of real save folders: the moved saves are the ones that load, byte for byte, and nothing else changed.
 
 ## Get your decrypted PS5 save
@@ -310,7 +319,8 @@ so you can read the result. Or give it everything at once:
 ```
 gta6save <from> <to> ...
     from / to: ps5, victory, mandy, vodka, larpcity, minixs, larp-amd, victory-bogdy,
-               justcity, victory-xmem, darner, other
+               justcity, victory-xmem, darner, revictory, revictory-rdna3, kestrel-next,
+               victory-rx580, leila, other
 
 gta6save ps5 <emulator> <decrypted PS5 save> [where to save]
 gta6save <emulator> ps5 <decrypted PS5 save zip> [its saves, or -] [where to save] [--normal-ps5] [--per-save | --all-in-one]
@@ -398,7 +408,12 @@ This was only possible thanks to:
 - **[skuza-oss](https://github.com/skuza-oss)**: [VODKA](https://github.com/skuza-oss/vodka), **[LarpCity](https://github.com/larpcity)**: [larp](https://github.com/larpcity/larp),
   **[Androtim](https://github.com/Androtim)**: [MiniXS](https://github.com/Androtim/MiniXS), **[iceboerg00](https://github.com/iceboerg00)**: [larp-amd](https://github.com/iceboerg00/larp-amd),
   **[ByBogdy](https://github.com/ByBogdy)**: [victory-bogdy](https://github.com/ByBogdy/victory-bogdy), **[JustNowaa](https://github.com/JustNowaa)**: [JustCity](https://github.com/JustNowaa/JustCity)
-  and **[lobomfz](https://github.com/lobomfz)**: [VIctory-xmem](https://github.com/lobomfz/VIctory-xmem), whose save code (`xgamesave.rs`) and data folders the support for each follows.
+  **[lobomfz](https://github.com/lobomfz)**: [VIctory-xmem](https://github.com/lobomfz/VIctory-xmem),
+  **[ReTerryDavis](https://github.com/ReTerryDavis)**: [ReVIctory](https://github.com/ReTerryDavis/ReVIctory),
+  **[VGLALALA](https://github.com/VGLALALA)**: [ReVictory-RDNA3](https://github.com/VGLALALA/ReVictory-RDNA3),
+  **[niansi12580](https://github.com/niansi12580)**: [kestrel-next](https://github.com/niansi12580/kestrel-next),
+  **[bymsec](https://github.com/bymsec)**: [victory-rx580](https://github.com/bymsec/victory-rx580)
+  and **[tshadofr](https://github.com/tshadofr)**: [Leila](https://github.com/tshadofr/Leila), whose save code (`xgamesave.rs`) and data folders the support for each follows.
 - **[PortWatch](https://portwatch-vi.xyz/)**: its ranking of the PC builds picked which emulators this supports.
 - **[egui / eframe](https://github.com/emilk/egui)** (app window), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `ureq`, `flate2` and `chrono`, all MIT / Apache-2.0.
 - Built by [Noamb15](https://github.com/Noamb15) with help from Claude (Anthropic).

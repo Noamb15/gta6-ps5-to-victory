@@ -901,7 +901,9 @@ impl<C: Converter> Shell<C> {
                                         .height(560.0)
                                         .selected_text(RichText::new(shown).font(semibold(14.5)).color(Color32::WHITE))
                                         .show_ui(ui, |ui| {
-                                            ui.spacing_mut().item_spacing.y = 2.0;
+                                            // 17 choices: tight rows, so the whole list fits in the window without scrolling
+                                            ui.spacing_mut().item_spacing.y = 0.0;
+                                            ui.spacing_mut().interact_size.y = 20.0;
                                             let v = ui.visuals_mut();
                                             v.selection.bg_fill = th.done_badge;
                                             v.selection.stroke = Stroke::new(1.0, Color32::WHITE);

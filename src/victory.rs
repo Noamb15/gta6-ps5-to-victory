@@ -83,6 +83,20 @@ pub enum Emu {
     VictoryXmem,
     /// Darner: Victory's sibling (DARNER_DATA_DIR, %LOCALAPPDATA%\darner\data)
     Darner,
+    /// ReVIctory (ReTerryDavis/ReVIctory): a Victory fork with its own data folder,
+    /// %LOCALAPPDATA%\revictory\data (VICTORY_DATA_DIR). Its default profile keeps the saves in data\...\saves.
+    ReVictory,
+    /// ReVictory-RDNA3 (VGLALALA/ReVictory-RDNA3): LarpCity's code without the blobs file (like VODKA); its
+    /// launchers set LARP_DATA_DIR to the data folder in its own folder
+    ReVictoryRdna3,
+    /// kestrel-next (niansi12580/kestrel-next): larp-amd's save code; KN_DATA_DIR (its start script: the data
+    /// folder in its own folder), else %LOCALAPPDATA%\kestrel-next\data (or an older %LOCALAPPDATA%\larp\data)
+    KestrelNext,
+    /// victory-rx580 (bymsec/victory-rx580): a victory-bogdy relative with Victory's data folder
+    VictoryRx580,
+    /// Leila (tshadofr/Leila): LarpCity's code renamed to leila; its launcher sets LEILA_DATA_DIR to
+    /// <install folder>\data (default %LOCALAPPDATA%\Leila, set in %APPDATA%\Leila\config.json)
+    Leila,
     /// Any other build with the same save files: the user picks its data folder, and the saves already in it
     /// must read with this layout before anything is written
     Other,
@@ -90,7 +104,7 @@ pub enum Emu {
 
 impl Emu {
     /// Every emulator, in the order they are offered.
-    pub const ALL: [Emu; 11] = [
+    pub const ALL: [Emu; 16] = [
         Emu::Victory,
         Emu::Mandy,
         Emu::Vodka,
@@ -101,6 +115,11 @@ impl Emu {
         Emu::JustCity,
         Emu::VictoryXmem,
         Emu::Darner,
+        Emu::ReVictory,
+        Emu::ReVictoryRdna3,
+        Emu::KestrelNext,
+        Emu::VictoryRx580,
+        Emu::Leila,
         Emu::Other,
     ];
 
@@ -117,10 +136,16 @@ impl Emu {
             Emu::JustCity => "justcity",
             Emu::VictoryXmem => "victory-xmem",
             Emu::Darner => "darner",
+            Emu::ReVictory => "revictory",
+            Emu::ReVictoryRdna3 => "revictory-rdna3",
+            Emu::KestrelNext => "kestrel-next",
+            Emu::VictoryRx580 => "victory-rx580",
+            Emu::Leila => "leila",
             Emu::Other => "other",
         }
     }
-    /// The emulator for a key (also "larp" for LarpCity, "leonida" for Mandy, "bogdy", "xmem").
+    /// The emulator for a key (also "larp" for LarpCity, "leonida" for Mandy, "bogdy", "xmem", "rdna3",
+    /// "kestrel", "rx580").
     pub fn from_key(k: &str) -> Option<Emu> {
         let k = k.trim().trim_start_matches('-').to_lowercase();
         let alias = match k.as_str() {
@@ -128,6 +153,9 @@ impl Emu {
             "leonida" => Some(Emu::Mandy),
             "bogdy" => Some(Emu::VictoryBogdy),
             "xmem" | "vxmem" => Some(Emu::VictoryXmem),
+            "rdna3" => Some(Emu::ReVictoryRdna3),
+            "kestrel" => Some(Emu::KestrelNext),
+            "rx580" => Some(Emu::VictoryRx580),
             _ => None,
         };
         alias.or_else(|| Emu::ALL.into_iter().find(|e| e.key() == k))
@@ -145,6 +173,11 @@ impl Emu {
             Emu::JustCity => "JustCity",
             Emu::VictoryXmem => "VIctory-xmem",
             Emu::Darner => "Darner",
+            Emu::ReVictory => "ReVIctory",
+            Emu::ReVictoryRdna3 => "ReVictory-RDNA3",
+            Emu::KestrelNext => "kestrel-next",
+            Emu::VictoryRx580 => "victory-rx580",
+            Emu::Leila => "Leila",
             Emu::Other => "your emulator",
         }
     }
@@ -161,8 +194,15 @@ impl Emu {
     /// that share a data folder are checked together.
     pub fn exes(self) -> &'static [&'static str] {
         match self {
-            Emu::Vodka | Emu::LarpCity | Emu::MiniXs | Emu::LarpAmd => &["vodka.exe", "larp.exe", "MiniXS.exe"],
-            Emu::Victory | Emu::VictoryBogdy | Emu::VictoryXmem => &["victory.exe", "victory-amd.exe"],
+            Emu::Vodka | Emu::LarpCity | Emu::MiniXs | Emu::LarpAmd | Emu::ReVictoryRdna3 => {
+                &["vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe"]
+            }
+            Emu::Victory | Emu::VictoryBogdy | Emu::VictoryXmem | Emu::VictoryRx580 | Emu::ReVictory => {
+                &["victory.exe", "victory-amd.exe"]
+            }
+            // kestrel-next may still use an older %LOCALAPPDATA%\larp\data, so the larp builds count too
+            Emu::KestrelNext => &["kestrel-next.exe", "vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe"],
+            Emu::Leila => &["leila.exe"],
             Emu::JustCity | Emu::Darner => &["darner.exe", "darner-3d-rtx-pareto-residency.exe"],
             Emu::Mandy => &["leonida.exe"],
             Emu::Other => &[],
@@ -171,7 +211,11 @@ impl Emu {
     /// Where its data folder usually is, for messages.
     pub fn data_hint(self) -> &'static str {
         match self {
-            Emu::Victory | Emu::VictoryXmem => "usually %LOCALAPPDATA%\\victory\\data",
+            Emu::Victory | Emu::VictoryXmem | Emu::VictoryRx580 => "usually %LOCALAPPDATA%\\victory\\data",
+            Emu::ReVictory => "usually %LOCALAPPDATA%\\revictory\\data",
+            Emu::ReVictoryRdna3 => "the data folder in your ReVictory-RDNA3 folder, next to bin, or %LOCALAPPDATA%\\larp\\data",
+            Emu::KestrelNext => "the data folder in your kestrel-next folder, next to bin, or %LOCALAPPDATA%\\kestrel-next\\data",
+            Emu::Leila => "the data folder in Leila's install folder, usually %LOCALAPPDATA%\\Leila\\data",
             Emu::VictoryBogdy => "usually %LOCALAPPDATA%\\VIctoryBogdy\\data",
             Emu::Mandy => "usually %LOCALAPPDATA%\\Leonida\\d3d12\\data",
             Emu::Vodka => "usually %APPDATA%\\app.skuza.vodka\\data",
@@ -184,7 +228,20 @@ impl Emu {
     /// The data folders (the ones holding 7952987A) to look in, in order.
     pub fn data_dirs(self) -> Vec<PathBuf> {
         match self {
-            Emu::Victory | Emu::VictoryXmem => victory_data_dirs(),
+            Emu::Victory | Emu::VictoryXmem | Emu::VictoryRx580 => victory_data_dirs(),
+            Emu::ReVictory => env_dir("VICTORY_DATA_DIR").into_iter().chain(local(&["revictory", "data"])).collect(),
+            Emu::ReVictoryRdna3 => larp_data_dirs(&["ReVictory-RDNA3"]),
+            Emu::KestrelNext => {
+                // like kestrel-next itself: the older %LOCALAPPDATA%\larp\data only while its own folder isn't there
+                let mut v: Vec<PathBuf> = env_dir("KN_DATA_DIR").into_iter().collect();
+                v.extend(unzip_places(&["kestrel-next"]));
+                let own = local(&["kestrel-next", "data"]);
+                let legacy = local(&["larp", "data"]).filter(|_| own.as_ref().is_some_and(|o| !o.exists()));
+                v.extend(own);
+                v.extend(legacy);
+                v
+            }
+            Emu::Leila => leila_data_dirs(),
             Emu::VictoryBogdy => {
                 let mut v: Vec<PathBuf> = local(&["VIctoryBogdy", "data"]).into_iter().collect();
                 v.extend(victory_data_dirs());
@@ -239,6 +296,14 @@ pub fn victory_data_dirs() -> Vec<PathBuf> {
 pub fn larp_data_dirs(folders: &[&str]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = env_dir("LARP_DATA_DIR").into_iter().collect();
     out.extend(local(&["larp", "data"]));
+    out.extend(unzip_places(folders));
+    out
+}
+
+/// "<folder>\data" for a packaged build unzipped in the usual places (Desktop, Downloads, Documents, Games,
+/// C:\Games, the drive roots).
+fn unzip_places(folders: &[&str]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
     let mut places: Vec<PathBuf> = Vec::new();
     if let Some(u) = env_dir("USERPROFILE") {
         for sub in ["Desktop", "Downloads", "Documents", "Games"] {
@@ -253,6 +318,21 @@ pub fn larp_data_dirs(folders: &[&str]) -> Vec<PathBuf> {
             out.push(p.join(f).join("data"));
         }
     }
+    out
+}
+
+/// Leila's data folders: a set LEILA_DATA_DIR, the launcher's "<install folder>\data" (install_dir in
+/// %APPDATA%\Leila\config.json), then its default %LOCALAPPDATA%\Leila\data.
+pub fn leila_data_dirs() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = env_dir("LEILA_DATA_DIR").into_iter().collect();
+    let config = env_dir("APPDATA").map(|a| a.join("Leila").join("config.json"));
+    if let Some(text) = config.and_then(|c| std::fs::read_to_string(c).ok()) {
+        let install = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.get("install_dir").and_then(|d| d.as_str()).map(PathBuf::from));
+        out.extend(install.filter(|d| !d.as_os_str().is_empty()).map(|d| d.join("data")));
+    }
+    out.extend(local(&["Leila", "data"]));
     out
 }
 
