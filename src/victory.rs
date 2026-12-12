@@ -77,7 +77,8 @@ pub enum Emu {
     /// victory-bogdy (ByBogdy/victory-bogdy): a Victory fork; its PLAY_AMD launcher keeps its data in
     /// %LOCALAPPDATA%\VIctoryBogdy\data
     VictoryBogdy,
-    /// JustCity (JustNowaa/JustCity): a Darner build (DARNER_DATA_DIR)
+    /// JustCity (JustNowaa/JustCity): a Darner build with a home of its own, %LOCALAPPDATA%\JustCity (DARNER_DATA_DIR,
+    /// DARNER_HOME, or the folder named in ev-klasoru.txt beside JustCity.exe)
     JustCity,
     /// VIctory-xmem (lobomfz/VIctory-xmem): a Victory fork with Victory's data folder
     VictoryXmem,
@@ -195,15 +196,16 @@ impl Emu {
     pub fn exes(self) -> &'static [&'static str] {
         match self {
             Emu::Vodka | Emu::LarpCity | Emu::MiniXs | Emu::LarpAmd | Emu::ReVictoryRdna3 => {
-                &["vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe"]
+                &["vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe", "ReVictory-RDNA3.exe"]
             }
             Emu::Victory | Emu::VictoryBogdy | Emu::VictoryXmem | Emu::VictoryRx580 | Emu::ReVictory => {
                 &["victory.exe", "victory-amd.exe"]
             }
             // kestrel-next may still use an older %LOCALAPPDATA%\larp\data, so the larp builds count too
-            Emu::KestrelNext => &["kestrel-next.exe", "vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe"],
+            Emu::KestrelNext => &["kestrel-next.exe", "vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe", "ReVictory-RDNA3.exe"],
             Emu::Leila => &["leila.exe"],
-            Emu::JustCity | Emu::Darner => &["darner.exe", "darner-3d-rtx-pareto-residency.exe"],
+            // JustCity.exe is darner.exe when built from source, and both follow DARNER_HOME / DARNER_DATA_DIR
+            Emu::JustCity | Emu::Darner => &["JustCity.exe", "darner.exe", "darner-3d-rtx-pareto-residency.exe"],
             Emu::Mandy => &["leonida.exe"],
             Emu::Other => &[],
         }
@@ -221,7 +223,8 @@ impl Emu {
             Emu::Vodka => "usually %APPDATA%\\app.skuza.vodka\\data",
             Emu::LarpCity => "the data folder in your Larp folder, next to series-s.cmd, or %LOCALAPPDATA%\\larp\\data",
             Emu::MiniXs | Emu::LarpAmd => "the data folder next to its .exe, or %LOCALAPPDATA%\\larp\\data",
-            Emu::JustCity | Emu::Darner => "usually %LOCALAPPDATA%\\darner\\data",
+            Emu::JustCity => "usually %LOCALAPPDATA%\\JustCity\\data",
+            Emu::Darner => "usually %LOCALAPPDATA%\\darner\\data",
             Emu::Other => "the folder that holds 7952987A",
         }
     }
@@ -255,7 +258,7 @@ impl Emu {
             Emu::JustCity | Emu::Darner => {
                 let mut v: Vec<PathBuf> = env_dir("DARNER_DATA_DIR").into_iter().collect();
                 v.extend(env_dir("DARNER_HOME").map(|h| h.join("data")));
-                v.extend(local(&["darner", "data"]));
+                v.extend(local(&[if self == Emu::JustCity { "JustCity" } else { "darner" }, "data"]));
                 v
             }
             Emu::Other => Vec::new(),
@@ -264,6 +267,10 @@ impl Emu {
     /// The emulator's GTA VI save folder on this PC (…\saves\<user>\<scid>), or None.
     pub fn save_folder(self) -> Option<PathBuf> {
         saves_in(self.data_dirs())
+    }
+    /// Darner's own default data folder, %LOCALAPPDATA%\darner\data.
+    pub fn darner_default() -> Option<PathBuf> {
+        local(&["darner", "data"])
     }
     /// The data folder on this PC that already has GTA VI's title folder (7952987A) in it, or None.
     pub fn data_folder(self) -> Option<PathBuf> {

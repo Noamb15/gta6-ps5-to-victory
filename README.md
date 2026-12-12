@@ -9,7 +9,7 @@ Move your **GTA VI story saves** anywhere, with **one app**:
 - **PC ➜ PS5:** take your PC progress back to your PS5.
 - **PC ➜ PC:** move your saves from one emulator to another (for example VODKA ➜ LarpCity, or Mandy ➜ Victory).
 - **Xbox ⇄ anything (BETA: Xbox ➜ PC works in game, sending to an Xbox is not tested on a real one yet):** Xbox Series X|S ⇄ PS5, and Xbox ⇄ every
-  emulator, through the Xbox cloud. Only in the [3.2.1 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.1-beta). See [Xbox Series X|S (BETA)](#xbox-series-xs-beta).
+  emulator, through the Xbox cloud. Only in the [3.2.2 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.2-beta). See [Xbox Series X|S (BETA)](#xbox-series-xs-beta).
 
 All these PC emulators run the Xbox Series build of GTA VI and keep the **same save files**, so your saves move between any of them.
 It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
@@ -17,7 +17,7 @@ It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsav
 ## **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe)**
 
 This is the stable version (PS5 and the 15 emulators, no Xbox).
-**Xbox Series X|S is in the [⚠ 3.2.1 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.1-beta) only:** Xbox ➜ PC works with
+**Xbox Series X|S is in the [⚠ 3.2.2 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.2-beta) only:** Xbox ➜ PC works with
 real Xbox saves, but sending saves to a real Xbox is not tested yet. Read [the warnings](#xbox-series-xs-beta) first.
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)
@@ -62,7 +62,7 @@ The window's design and the Saves page were made by [PonyTrap420](https://github
 | **[MiniXS](https://github.com/Androtim/MiniXS)** | straight into its save folder | `%LOCALAPPDATA%\larp\data` (or a `data` folder next to it) | ✔ checked against its save code |
 | **[larp-amd](https://github.com/iceboerg00/larp-amd)** | straight into its save folder | the `data` folder next to its `.exe`, or `%LOCALAPPDATA%\larp\data` | ✔ checked against its save code |
 | **[victory-bogdy](https://github.com/ByBogdy/victory-bogdy)** | straight into its save folder | `%LOCALAPPDATA%\VIctoryBogdy\data` (its `PLAY_AMD.cmd`), or `%LOCALAPPDATA%\victory\data` | ✔ checked against its save code |
-| **[JustCity](https://github.com/JustNowaa/JustCity)** | straight into its save folder | `%LOCALAPPDATA%\darner\data` | ✔ checked against its save code |
+| **[JustCity](https://github.com/JustNowaa/JustCity)** | straight into its save folder | `%LOCALAPPDATA%\JustCity\data` | ✔ checked against its save code |
 | **[VIctory-xmem](https://github.com/lobomfz/VIctory-xmem)** | straight into its save folder | `%LOCALAPPDATA%\victory\data` | ✔ checked against its save code |
 | **Darner** | straight into its save folder | `%LOCALAPPDATA%\darner\data` | ✔ checked through JustCity (a Darner build) |
 | **[ReVIctory](https://github.com/ReTerryDavis/ReVIctory)** | straight into its save folder | `%LOCALAPPDATA%\revictory\data` (its default profile) | ✔ checked against its save code |
@@ -86,8 +86,8 @@ so start the game in it and save once first.
 of real save folders with that rule. Not every emulator was started with the saves yet: if you try one, please tell me in an issue.
 
 **Some emulators share one save folder.** LarpCity, MiniXS, larp-amd and ReVictory-RDNA3 all use `%LOCALAPPDATA%\larp\data` when
-started without their own launcher (so do VODKA, DelusionFix and bandaid), Victory, VIctory-xmem and victory-rx580 all use
-`%LOCALAPPDATA%\victory\data`, and JustCity and Darner both use `%LOCALAPPDATA%\darner\data`. Two emulators on the same folder already
+started without their own launcher (so do VODKA, DelusionFix and bandaid), and Victory, VIctory-xmem and victory-rx580 all use
+`%LOCALAPPDATA%\victory\data`. Two emulators on the same folder already
 share their saves, and the app tells you so. (DelusionFix and bandaid aren't in the list: pick LarpCity for them.)
 
 ## What you need
@@ -158,7 +158,7 @@ so the app puts your saves **straight into the emulator's save folder**, careful
 - **It backs up the saves that are there first**, to a `save-backups` folder next to the emulator's `data` folder,
   for example `%APPDATA%\app.skuza.vodka\save-backups\VODKA saves before PS5 import <date>.zip`.
 - **It won't write while the emulator runs.** It checks for `vodka.exe`, `larp.exe`, `MiniXS.exe`, `bandaid.exe`, `victory.exe`,
-  `victory-amd.exe`, `darner.exe`, `kestrel-next.exe` and `leila.exe`, and asks you to close it first.
+  `victory-amd.exe`, `JustCity.exe`, `darner.exe`, `ReVictory-RDNA3.exe`, `kestrel-next.exe` and `leila.exe`, and asks you to close it first.
 - It adds each save **the way the emulator saves by itself**: as a new version, one higher than what's there, so the emulator loads it.
   For LarpCity it also writes the `blobs` file LarpCity keeps next to each save.
 - **Your profile and settings there stay as they are.** Slots you don't bring over stay too.
@@ -170,6 +170,7 @@ so the app puts your saves **straight into the emulator's save folder**, careful
 setting (`LARP_DATA_DIR`, `VICTORY_DATA_DIR`, `DARNER_DATA_DIR`, `LEONIDA_DATA_DIR`, `KN_DATA_DIR`, `LEILA_DATA_DIR`) if you set one,
 in Leila's install folder from its launcher settings, and for LarpCity, MiniXS, larp-amd, ReVictory-RDNA3 and kestrel-next
 also in a `Larp`, `MiniXS` or `larp-amd` folder on your Desktop, Downloads, Documents, `C:\Games`, `D:\Games`, `C:\` or `D:\`.
+JustCity can also keep its files in another folder, named in a file `ev-klasoru.txt` next to `JustCity.exe`: then choose that folder's `data` folder yourself.
 If it can't find it, press **Choose…** and pick the folder that has `7952987A` in it (start the game in the emulator once if it has never run).
 
 ## PC ➜ PC: from one emulator to another
@@ -200,7 +201,7 @@ settings of the emulator you put them into stay as they are.
 > - **Unofficial:** it uses Xbox Live the way the console does, which Microsoft doesn't officially support. It may stop
 >   working at any time if Microsoft changes something.
 > - **Downloading (Xbox ➜ PC or PS5) only reads** your cloud saves and never changes anything on your Xbox, so it's the safe way to try it first.
-> - It's only in the **[3.2.1 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.1-beta)**. The normal download is the stable version without Xbox.
+> - It's only in the **[3.2.2 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.2-beta)**. The normal download is the stable version without Xbox.
 >
 > **If you try it, please tell me in an [issue](https://github.com/Noamb15/gta6-ps5-to-victory/issues) how it went** (Xbox Series X or S, which direction, did it load).
 
@@ -428,7 +429,7 @@ gta6save ps5 xbox <decrypted PS5 save> [backup folder]
 `-` (or nothing) means the emulator's saves on this PC. Left out, **where to save** is the emulator's data folder (found by itself),
 or the current folder for Victory, Mandy and the PS5. For the Xbox, the **backup folder** is where the backup zips of your Xbox cloud
 saves go (`Documents\GTA6 Save to Anything\Xbox backups` if left out). The Xbox commands are only in the
-[3.2.1 BETA](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.1-beta) (experimental, see the warnings above). `gta6save --help` shows all of it. The older forms
+[3.2.2 BETA](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.2-beta) (experimental, see the warnings above). `gta6save --help` shows all of it. The older forms
 (`gta6save ps5-to-victory …` and `gta6save victory-to-ps5 …`, with `--mandy`, `--vodka`, `--larpcity` or any emulator name) still work.
 
 `GTA6-Save-to-Anything.exe` takes the same arguments: then it runs without a window and writes `gta6-save-to-anything.log` next to the result.

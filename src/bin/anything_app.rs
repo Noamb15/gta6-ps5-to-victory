@@ -129,7 +129,9 @@ impl App {
     fn dest_for(&self) -> String {
         let Side::Pc(e) = self.to else { return String::new() };
         let d = self.settings.get(&self.dest_key());
-        if !d.is_empty() && Path::new(&d).is_dir() {
+        // up to v3.2.1-beta the app pointed JustCity at Darner's folder: don't go on using that one
+        let wrong = self.to == Side::Pc(Emu::JustCity) && Emu::darner_default().is_some_and(|f| Path::new(&d).starts_with(f));
+        if !d.is_empty() && !wrong && Path::new(&d).is_dir() {
             return d;
         }
         if e.is_direct() {
