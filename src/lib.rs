@@ -1,4 +1,5 @@
-//! GTA VI save converter: PS5 <-> Victory (the Xbox Series build on PC).
+//! GTA VI save converter: PS5 <-> any PC emulator (Victory, Mandy, VODKA, LarpCity, ...), and one PC
+//! emulator <-> another (all run the Xbox Series build and keep the same save files).
 //!
 //! PS5 and Xbox story saves (`SARC` files, "ASAV" containers) are encrypted with the same key, so the
 //! encrypted data is copied unchanged. Only the platform parts are rebuilt: the header version
@@ -6,6 +7,8 @@
 //! Every converted save is decrypted again and checked against the original before anything is written.
 
 pub mod asav;
+pub mod cli;
+pub mod emu_to_emu;
 pub mod files;
 pub mod params;
 pub mod ps5_to_victory;

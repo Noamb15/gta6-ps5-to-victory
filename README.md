@@ -1,44 +1,148 @@
-![GTA VI save converter: PS5 ⇄ Victory, Mandy, VODKA, LarpCity](docs/images/banner-larpcity.png)
+![GTA VI Save to Anything: PS5 ⇄ 10 PC emulators ⇄ each other](docs/images/banner-anything.png)
 
-# GTA 6 save converter: PS5 ⇄ PC (Victory, Mandy, VODKA, LarpCity)
+# GTA 6 Save to Anything: PS5 ⇄ PC emulators, and emulator ⇄ emulator
 
-Play your **PS5 GTA VI story progress** on PC in **Victory**, **Mandy**, **VODKA** or **LarpCity** (all run the Xbox Series build), **and take it back to your PS5** afterwards.
-In other words: a **GTA 6 save transfer from PS5 to PC and from PC back to PS5**, for your story saves and your autosave.
-Works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
+Move your **GTA VI story saves** anywhere, with **one app**:
+
+- **PS5 ➜ PC:** play your PS5 progress in Victory, Mandy, VODKA, LarpCity, MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem or Darner.
+- **PC ➜ PS5:** take your PC progress back to your PS5.
+- **PC ➜ PC:** move your saves from one emulator to another (for example VODKA ➜ LarpCity, or Mandy ➜ Victory).
+
+All these PC emulators run the Xbox Series build of GTA VI and keep the **same save files**, so your saves move between any of them.
+It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
+
+## **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe)**
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)
 
-| Direction | App |
-|---|---|
-| **PS5 ➜ Victory** | [⬇ PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe), see [below](#ps5--victory-the-app) |
-| **Victory ➜ PS5** | [⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe), see [Victory ➜ PS5](#victory--ps5-take-your-save-back) |
-| **PS5 ⇄ Mandy** | the same two apps: pick **Mandy** at the top, see [Mandy (Leonida launcher)](#mandy-leonida-launcher) |
-| **PS5 ⇄ VODKA** | the same two apps: pick **VODKA** at the top, see [VODKA](#vodka) |
-| **PS5 ⇄ LarpCity** | the same two apps: pick **LarpCity** at the top, see [LarpCity](#larpcity) |
-| **Victory ⇄ Mandy** | a separate app that works both ways: [Victory to Mandy](https://github.com/Noamb15/gta6-victory-to-mandy) |
-
-You give it **only your decrypted PS5 save**. It makes the whole `.zip` for Victory's **IMPORT SAVE** (in-game **F1** menu).
-Made for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) and other VIctory builds with save import/export,
-for [Mandy](https://github.com/ProjectLeonida/mandy) (the Leonida launcher's **Saves › Restore**),
-and for [VODKA](https://github.com/skuza-oss/vodka) and [LarpCity](https://github.com/larpcity/larp) (straight into their save folder, with a backup first).
-
-> Tested and working: real PS5 story saves were converted and loaded in Victory with game build 1.0.2.1.
-> Also tested with: only the autosave, a single save, 13 saves, only PS5 backup copies, damaged saves, the Garlic zip as-is,
-> and mission names in other languages. Every zip is checked against Victory's own import rules.
-> Anything it doesn't recognize is reported clearly, and it never writes a broken save.
+> **Before v3.0.0 there were two apps** (`PS5-save-to-Victory.exe` and `Victory-save-to-PS5.exe`).
+> `GTA6-Save-to-Anything.exe` does everything they did, and much more, in one app.
 
 ---
 
+## Which emulators work
+
+| Emulator | How the saves get in | Where it keeps its saves (the app finds them by itself) | Tested |
+|---|---|---|---|
+| **Victory** (VIctory, VIctory-NVIDIA, foxhound) | a zip for the in-game **F1 ➜ IMPORT SAVE** | `%LOCALAPPDATA%\victory\data` | ✅ loaded in the game |
+| **Mandy** (Leonida launcher) | a zip for the launcher's **Saves ➜ Restore** | `%LOCALAPPDATA%\Leonida\d3d12\data` | ✅ loaded in the game |
+| **[VODKA](https://github.com/skuza-oss/vodka)** | straight into its save folder | `%APPDATA%\app.skuza.vodka\data` | ✅ loaded in the game |
+| **[LarpCity](https://github.com/larpcity/larp)** | straight into its save folder | the `data` folder in your `Larp` folder, or `%LOCALAPPDATA%\larp\data` | ✔ checked against its save code |
+| **[MiniXS](https://github.com/Androtim/MiniXS)** | straight into its save folder | `%LOCALAPPDATA%\larp\data` (or a `data` folder next to it) | ✔ checked against its save code |
+| **[larp-amd](https://github.com/iceboerg00/larp-amd)** | straight into its save folder | the `data` folder next to its `.exe`, or `%LOCALAPPDATA%\larp\data` | ✔ checked against its save code |
+| **[victory-bogdy](https://github.com/ByBogdy/victory-bogdy)** | straight into its save folder | `%LOCALAPPDATA%\VIctoryBogdy\data` (its `PLAY_AMD.cmd`), or `%LOCALAPPDATA%\victory\data` | ✔ checked against its save code |
+| **[JustCity](https://github.com/JustNowaa/JustCity)** | straight into its save folder | `%LOCALAPPDATA%\darner\data` | ✔ checked against its save code |
+| **[VIctory-xmem](https://github.com/lobomfz/VIctory-xmem)** | straight into its save folder | `%LOCALAPPDATA%\victory\data` | ✔ checked against its save code |
+| **Darner** | straight into its save folder | `%LOCALAPPDATA%\darner\data` | ✔ checked through JustCity (a Darner build) |
+| **Another emulator** | straight into its save folder | you choose its `data` folder (the one with `7952987A` in it) | ✔ only if its saves look the same |
+
+These are the builds on [PortWatch](https://portwatch-vi.xyz/)'s ranking, plus Victory, Mandy and Darner.
+Two ranked builds have no public code to check: **Gimmzy** (not on GitHub) and **larp-xmem** (taken down). For them, or any new build,
+pick **Another emulator** and choose its `data` folder. The app only writes there if the saves already in that folder use the same layout,
+so start the game in it and save once first.
+
+**"✔ checked against its save code"** means: I read each emulator's own save code (`xgamesave.rs`). The folder names, the files
+(`0`, `1`, `manifest`) and the rule for which save version loads are **the same in all of them**. Every install is then tested on copies
+of real save folders with that rule. Not every emulator was started with the saves yet: if you try one, please tell me in an issue.
+
+**Some emulators share one save folder.** LarpCity, MiniXS and larp-amd all use `%LOCALAPPDATA%\larp\data` when started without their
+own launcher (so does VODKA), Victory and VIctory-xmem both use `%LOCALAPPDATA%\victory\data`, and JustCity and Darner both use
+`%LOCALAPPDATA%\darner\data`. Two emulators on the same folder already share their saves, and the app tells you so.
+
 ## What you need
 
-1. **Victory**, **Mandy**, **VODKA** or **LarpCity** with GTA VI working.
-2. **Your PS5 save, decrypted** with **Garlic Save Manager**: the `PPSA38500_saves_dec.zip` it gives you.
-   No need to unzip it. See [Get your decrypted PS5 save](#get-your-decrypted-ps5-save) for how to get it and how it should look.
+1. One of the emulators above with GTA VI working (for PC ➜ PC, both of them).
+2. For anything with a PS5: **your PS5 save, decrypted** with **Garlic Save Manager** (the `PPSA38500_saves_dec.zip` it gives you),
+   or with [garlicsaves.com](https://garlicsaves.com/decrypt). No need to unzip it. See [Get your decrypted PS5 save](#get-your-decrypted-ps5-save).
 3. Internet access the first time you run it (see [Credits](#credits)).
+
+## How to use it
+
+**[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe)** and open it.
+
+**1. Pick From and To.** **From** is where your saves are now, **To** is where you want them. The **⇄** button swaps the two.
+   The app remembers your choice for next time.
+
+![From and To: the PS5 and every emulator](docs/images/anything-dropdown.png)
+
+**2. Fill in the steps.** They change with your choice. Most of them are **filled in by themselves**: the app finds each emulator's
+   saves and data folder on its own. If one is empty, press **Choose...**.
+
+| From ➜ To | Steps |
+|---|---|
+| **PS5 ➜ PC** | your decrypted PS5 save, then where the saves go (found by itself for most emulators) |
+| **PC ➜ PS5** | your PC saves (found by themselves), your decrypted PS5 save, and where to save the new PS5 zip |
+| **PC ➜ PC** | your PC saves (found by themselves), then where they go (found by itself for most emulators) |
+
+**3. Close the game and the emulator** you're putting the saves into, then press **Convert**. It tells you what to do next.
+
+![PS5 to VODKA, done](docs/images/anything-ps5-to-vodka-done.png)
+
+> **Tip:** you can also drop your PS5 zip on the window, or on `GTA6-Save-to-Anything.exe`.
+
+> **"Windows protected your PC"?** The app isn't code-signed (that costs money), so Windows warns about every new `.exe`.
+> Click **More info** ➜ **Run anyway**. All the code is in this repo, and you can build the `.exe` yourself (see [Build it yourself](#build-it-yourself)).
+
+## How the saves get into each emulator
+
+### Victory: a zip for F1 ➜ IMPORT SAVE
+
+For **Save it in**, choose your game's **`Saves`** folder (next to `game_scarlett_master.exe`; choosing the game folder works too).
+You get **`PS5 save for Victory import.zip`** there. In the game press **F1 ➜ IMPORT SAVE**, pick it, and **restart the game**:
+Victory puts the import in place at the next start (it first zips your old save as "backup before import"). Then load your save. 🎉
+
+| In the zip | From |
+|---|---|
+| **All** your story saves, with the same slot numbers, including the **autosave** | your PS5 save, or the emulator you chose under From |
+| Your Victory profile (`Player`), so it isn't reset | **this PC's Victory saves**, found on its own. If there are none, the game makes a new profile. |
+
+Your game settings stay as they are: Victory never imports game settings. Victory's import swaps the whole saves folder, so your
+Victory story saves are **replaced**, but not lost: Victory first zips them into `Saves` as **"backup before import …"**.
+
+### Mandy: a zip for the Leonida launcher's Saves ➜ Restore
+
+For **Save it in**, choose **any folder** (for example Downloads). You get **`PS5 save for Mandy restore.zip`**.
+**Close the game.** In the **Leonida launcher**, open **Saves**, press **Restore …**, and pick that zip. Then start the game and load your save.
+Mandy backs up your current saves first (a `…-before-restore.zip`), only replaces the saves in the zip, and keeps your profile and settings.
+
+### Every other emulator: straight into its save folder
+
+VODKA, LarpCity, MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem, Darner (and "another emulator") have no save import,
+so the app puts your saves **straight into the emulator's save folder**, carefully:
+
+- **It backs up the saves that are there first**, to a `save-backups` folder next to the emulator's `data` folder,
+  for example `%APPDATA%\app.skuza.vodka\save-backups\VODKA saves before PS5 import <date>.zip`.
+- **It won't write while the emulator runs.** It checks for `vodka.exe`, `larp.exe`, `MiniXS.exe`, `victory.exe`, `victory-amd.exe`
+  and `darner.exe`, and asks you to close it first.
+- It adds each save **the way the emulator saves by itself**: as a new version, one higher than what's there, so the emulator loads it.
+  For LarpCity it also writes the `blobs` file LarpCity keeps next to each save.
+- **Your profile and settings there stay as they are.** Slots you don't bring over stay too.
+- It only writes if the saves already there use the same layout. Otherwise it stops and changes nothing.
+
+**To undo:** close the emulator, empty `…\data\7952987A\saves`, and unzip the backup into it.
+
+**Where's my emulator's data folder?** The app looks in the places in the [table above](#which-emulators-work), in the emulator's own
+setting (`LARP_DATA_DIR`, `VICTORY_DATA_DIR`, `DARNER_DATA_DIR`, `LEONIDA_DATA_DIR`) if you set one, and for LarpCity, MiniXS and larp-amd
+also in a `Larp`, `MiniXS` or `larp-amd` folder on your Desktop, Downloads, Documents, `C:\Games`, `D:\Games`, `C:\` or `D:\`.
+If it can't find it, press **Choose...** and pick the folder that has `7952987A` in it (start the game in the emulator once if it has never run).
+
+## PC ➜ PC: from one emulator to another
+
+Pick the emulator your saves are in under **From**, and the one you want them in under **To**. The first step already shows your saves,
+found by themselves. You can also **Choose...** a data folder, a Victory export zip (F1 ➜ EXPORT SAVE) or a Mandy backup zip.
+
+![VODKA to LarpCity, done](docs/images/anything-vodka-to-larpcity-done.png)
+
+Every save is **fully checked** before it's written: it's decrypted, unpacked and checked against its own integrity code, exactly like
+the PS5 saves. The save itself is copied **byte for byte**. Only story saves move (the `SARC` slots and the autosave): the profile and
+settings of the emulator you put them into stay as they are.
+
+> **Tested:** every emulator to every other one (121 checks), from their real save folders and from save zips, checked with the emulators'
+> own loading rule on copies of real save folders: the moved saves are the ones that load, byte for byte, and nothing else changed.
 
 ## Get your decrypted PS5 save
 
-Both apps need your PS5 save **decrypted**, as Garlic Save Manager exports it. Here's how to get the right zip:
+For anything with a PS5, the app needs your PS5 save **decrypted**, as Garlic Save Manager exports it. Here's how to get the right zip:
 
 > **No jailbroken PS5?** Decrypt your save on [garlicsaves.com](https://garlicsaves.com/decrypt) instead (see
 > [Normal PS5: garlicsaves.com](#normal-ps5-no-jailbreak-garlicsavescom)). Its zips work too, including the ones that keep
@@ -51,9 +155,9 @@ Both apps need your PS5 save **decrypted**, as Garlic Save Manager exports it. H
 
 > [!IMPORTANT]
 > Choose **Export All *Decrypted***, not **Export All Saves**. *Export All Saves* gives `PPSA38500_saves.zip`, which is still **encrypted**,
-> and the apps can't read it (they tell you so).
+> and the app can't read it (it tells you so).
 
-**This is how the right zip looks inside.** Don't unzip it or change it: the apps take it as it is.
+**This is how the right zip looks inside.** Don't unzip it or change it: the app takes it as it is.
 
 ```
 PPSA38500_saves_dec.zip
@@ -79,72 +183,12 @@ How many `sdimg_SAVEDATASARC…` folders you have depends on how many save slots
 | Each `sdimg_…` inside `PPSA38500` | a **folder** with files in it (`SARC0000`, `chives.json`, `sce_sys`) | a **single file** of 6 to 20 MB, no folders |
 | Where it came from | ⋮ ➜ **Export All Decrypted** | ⋮ ➜ Export All Saves |
 
-**Going Victory ➜ PS5?** Export a **fresh** decrypted zip from your PS5 right before you convert. The app uses it as the template,
-and needs a save in every slot you bring back (see [below](#victory--ps5-take-your-save-back)).
-
-## PS5 ➜ Victory: the app
-
-**[⬇ Download PS5-save-to-Victory.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/PS5-save-to-Victory.exe)** (from the [Releases](https://github.com/Noamb15/gta6-ps5-to-victory/releases) page)
-
-**1. Open the app.** At the top, **Play it on** is **Victory** (for Mandy, pick **Mandy** and see [Mandy (Leonida launcher)](#mandy-leonida-launcher)).
-   It asks you 2 things, one after the other:
-   - **Your decrypted PS5 save zip** (from Garlic Save Manager)
-   - **Where to save:** choose your game's **`Saves`** folder (next to `game_scarlett_master.exe`).
-     Choosing the game folder itself works too. Next time, this window opens in the same folder, so it's one click.
-
-![The app when it opens](docs/images/1-app-opened.png)
-
-**2. It converts on its own.**
-   If you closed one of the windows, press **Choose...**, then **Convert to Victory**.
-
-![PS5 save and Saves folder chosen](docs/images/2-files-chosen.png)
-
-**3. Done!** It lists every save it converted, including your autosave.
-   **`PS5 save for Victory import.zip`** is now in your `Saves` folder. **Open folder** shows it to you.
-
-![Conversion done](docs/images/3-done.png)
-
-**4. In the game, press F1 ➜ IMPORT SAVE** and pick `PS5 save for Victory import.zip`.
-   **Restart the game:** Victory puts the import in place at the next start (it first zips your old save as "backup before import").
-   Then pick your save from **Load Game**. 🎉
-
-> **Tip:** you can also drag your PS5 zip onto `PS5-save-to-Victory.exe`.
-
-> **"Windows protected your PC"?** The app isn't code-signed (that costs money), so Windows warns about every new `.exe`.
-> Click **More info** ➜ **Run anyway**. All the code is in this repo, and you can build the `.exe` files yourself (see [Build it yourself](#build-it-yourself)).
-
-### Command line (optional)
-
-`gta6save.exe` (on the [Releases](https://github.com/Noamb15/gta6-ps5-to-victory/releases) page) does both directions in a console window.
-**Double-click it** and it asks you step by step (drag your files into the window), then waits for Enter so you can read the result.
-Or give it everything at once:
-
-```
-gta6save ps5-to-victory <decrypted PS5 save zip/folder/file> [where to save: folder or .zip] [--mandy | --vodka | --larpcity]
-gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip/folder, or - for this PC] [where to save] [--mandy | --vodka | --larpcity]
-```
-
-`--mandy` makes the zip for Mandy, or reads this PC's Mandy saves. `--vodka` puts the saves straight into VODKA
-(backing up VODKA's saves first), or reads this PC's VODKA saves. `--larpcity` does the same for LarpCity.
-Double-clicking `gta6save.exe` lets you pick all eight directions.
-
-## What's in the import zip
-
-| What | From |
-|---|---|
-| **All** your story saves, with the same slot numbers, including the **autosave** | your **PS5 save** |
-| Your Victory profile (`Player`), so it isn't reset | **this PC's Victory saves**, found on its own. If there are none, the game makes a new profile. |
-
-**Your game settings stay as they are:** Victory never imports game settings, and the zip has no `storage` folder.
-
-**Already played on Victory?** That's fine, it's the normal case (start the game at least once before converting).
-Your Victory story saves are **replaced** by your PS5 ones, because Victory's import swaps the whole saves folder.
-They aren't lost: Victory first zips them into `Saves` as **"backup before import …"**, and you can import that zip again any time.
-Your Victory **profile** is kept, even if the game is saving at that moment (it waits and uses the last complete copy).
+**Going PC ➜ PS5?** Export a **fresh** decrypted zip from your PS5 right before you convert. The app uses it as the template,
+and needs a save in every slot you bring back (see [below](#pc--ps5-take-your-save-back)).
 
 ### Any number of saves works
 
-It doesn't matter if you have 1 save, 10 saves, or only the autosave. The tool finds every story save on its own:
+It doesn't matter if you have 1 save, 10 saves, or only the autosave. The app finds every story save on its own:
 
 | Where it is on PS5 | What it is |
 |---|---|
@@ -154,7 +198,11 @@ It doesn't matter if you have 1 save, 10 saves, or only the autosave. The tool f
 
 If a save is damaged and has no backup, that one save is skipped (it tells you which), and all the others are still converted.
 
-## Victory ➜ PS5: take your save back
+> **Tested:** real PS5 story saves were converted and loaded in Victory (game build 1.0.2.1), Mandy and VODKA.
+> Also tested with: only the autosave, a single save, 13 saves, only PS5 backup copies, damaged saves, the Garlic zip as-is,
+> and mission names in other languages. Anything it doesn't recognize is reported clearly, and it never writes a broken save.
+
+## PC ➜ PS5: take your save back
 
 > [!TIP]
 > # ✅ TESTED ON A REAL PS5
@@ -162,13 +210,13 @@ If a save is damaged and has no backup, that one save is skipped (it tells you w
 > (story slots and the autosave), with the right names and progress in the game's load menu.
 > Still **keep a backup of your original PS5 save** before you import, just in case.
 
-Played on PC and want to continue on your PS5? **[⬇ Victory-save-to-PS5.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/Victory-save-to-PS5.exe)**
+Pick your emulator under **From** and **PS5** under **To**.
 
 **What you need:** a **fresh decrypted PS5 save zip** from your own PS5: Garlic ➜ BROWSE ➜ ⋮ next to GTA VI ➜ **Export All Decrypted**
 (see [Get your decrypted PS5 save](#get-your-decrypted-ps5-save)).
 It's used as the template: a PS5 save holds files only your PS5 account can make, so the result works on **your** PS5.
 
-**1. Open the app.** At the top, pick **your PS5** and **how you want the files**:
+**1. Pick your PS5 and how you want the files:**
 
 | Your PS5 | Files you get | How to put them on your PS5 |
 |---|---|---|
@@ -177,17 +225,14 @@ It's used as the template: a PS5 save holds files only your PS5 account can make
 
    You can switch between **All in one zip** and **One zip per save** for either PS5. The app remembers your choices.
 
-   Step 1 already shows your Victory saves folder, found by itself.
-   To use a zip made by F1 ➜ EXPORT SAVE instead, press **Choose...** there.
-   Then it asks for your **decrypted PS5 save zip** (from Garlic, e.g. `PPSA38500_saves_dec.zip`), and where to save the new zip in a normal **Save as** window.
-   If you pick the wrong zip (a Victory save instead of your PS5 save, or the other way round), it tells you and asks again.
+   Step 1 already shows your emulator's saves, found by themselves. To use a zip instead (Victory: F1 ➜ EXPORT SAVE;
+   Mandy: Saves ➜ Back up), press **Choose...** there. Then choose your **decrypted PS5 save zip**, and where to save the new zip.
+   If you pick the wrong zip (a PC save instead of your PS5 save, or the other way round), it tells you and asks again.
 
-![The Victory to PS5 app when it opens](docs/images/to-ps5-1-app-opened.png)
-
-**2. Done!** You get **`Victory save for PS5 (Garlic import).zip`**. It holds **only what Garlic needs**: one folder per save
+**2. Press Convert to PS5.** You get **`Victory save for PS5 (Garlic import).zip`**. It holds **only what Garlic needs**: one folder per save
 to import, inside a `PPSA38500` folder, plus **`HOW TO IMPORT INTO GARLIC.txt`**, which says which save each folder is.
 
-![Victory to PS5 done](docs/images/to-ps5-3-done.png)
+![Victory to PS5, done](docs/images/anything-victory-to-ps5-done.png)
 
 **3. Import it with Garlic Save Manager.** Keep a copy of your original PS5 save first (the zip Garlic gave you when you decrypted it).
    1. **Unzip** `Victory save for PS5 (Garlic import).zip` and **open the `PPSA38500` folder** inside it.
@@ -206,29 +251,28 @@ to import, inside a `PPSA38500` folder, plus **`HOW TO IMPORT INTO GARLIC.txt`**
 
    | Folder | Why it's left out |
    |---|---|
-   | `sdimg_SAVEDATAPlayer` | your PS5 profile, not story progress. Victory's profile is laid out differently (the PS5 one has extra PS5-only fields), so your PS5 keeps its own, just like Victory keeps its own in the other direction. |
-   | `sdimg_SAVEDATASettingsProfileSettings` | your PS5 game settings. Victory has no such save (it keeps its settings in `settings.xml`). |
+   | `sdimg_SAVEDATAPlayer` | your PS5 profile, not story progress. The PC profile is laid out differently (the PS5 one has extra PS5-only fields), so your PS5 keeps its own, just like the emulators keep theirs in the other direction. |
+   | `sdimg_SAVEDATASettingsProfileSettings` | your PS5 game settings. The PC emulators keep their settings elsewhere. |
    | `sdimg_SAVEDATA00` | an empty save the game makes: just a name, with no save data in it |
    | `sdimg_sce_bu_…` | the PS5's backup copies, which point at the same slots as the folders above |
-   | any slot Victory has no save for | your PS5 save in that slot stays as it is |
+   | any slot your PC saves don't have | your PS5 save in that slot stays as it is |
 
 What's in each save folder, compared with your PS5 save:
 
 | What | How |
 |---|---|
-| The story save (`SARC0000`, …) or the autosave (`memory.dat`) | your Victory save |
-| What the PS5 load menu shows (`SUBTITLE` and `SAVEDATA_LIST_PARAM` in `param.sfo`) | set from your Victory save, so the menu shows its mission and progress, e.g. "Building a Life (17%)" |
+| The story save (`SARC0000`, …) or the autosave (`memory.dat`) | your PC save |
+| What the PS5 load menu shows (`SUBTITLE` and `SAVEDATA_LIST_PARAM` in `param.sfo`) | set from your PC save, so the menu shows its mission and progress, e.g. "Building a Life (17%)" |
 | Everything else in the folder (account files, `chives.json`, icon) | the same as in your PS5 save, byte for byte |
 
-- **A PS5 slot with no Victory save** (for example your PS5 has `SARC0003` but Victory doesn't) isn't in the zip, so it stays as it is on your PS5.
-- **A Victory save with no PS5 slot yet** is skipped, and the app tells you which one. Make a save in that slot on your PS5 (or let it autosave), decrypt it again, and run the app again.
+- **A PS5 slot with no PC save** (for example your PS5 has `SARC0003` but your emulator doesn't) isn't in the zip, so it stays as it is on your PS5.
+- **A PC save with no PS5 slot yet** is skipped, and the app tells you which one. Make a save in that slot on your PS5 (or let it autosave), decrypt it again, and run the app again.
 
 > **Tested:** your Victory saves, Victory's own Xbox-made saves, other languages, an unzipped PS5 folder, missing slots, and no PS5 autosave.
 > A full circle (PS5 ➜ Victory ➜ export ➜ PS5) gives back **every save byte for byte**, tested with a real Victory export.
 > **And on a real PS5:** a full circle (PS5 save ➜ Victory ➜ F1 EXPORT SAVE ➜ this app ➜ Garlic's IMPORT ➜ PS5) loaded and played,
 > with every story save and the autosave showing the right mission and progress in the game's load menu.
-
-Command line: `gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export zip, or - for this PC] [where to save] [--normal-ps5] [--per-save | --all-in-one]`
+> Every emulator ➜ PS5 was tested too: emulators with the same saves give the same PS5 files, byte for byte.
 
 ### Normal PS5 (no jailbreak): garlicsaves.com
 
@@ -239,16 +283,16 @@ Command line: `gta6save victory-to-ps5 <decrypted PS5 save zip> [victory export 
 for **your PS5 account ID**, so you don't need a jailbroken PS5.
 
 **1. Get your decrypted PS5 save:** on [garlicsaves.com › Decrypt](https://garlicsaves.com/decrypt), upload your encrypted save and download the decrypted zip.
-   That zip is your template (step 2 of the app).
+   That zip is your template.
 
 ![garlicsaves.com Decrypt page](docs/images/garlicsaves-decrypt.png)
 
-**2. Make the files:** open **Victory-save-to-PS5.exe**, pick **Normal PS5 (garlicsaves.com)** at the top (it picks **One zip per save** for you),
+**2. Make the files:** pick your emulator under **From**, **PS5** under **To**, and **Normal PS5 (garlicsaves.com)** (it picks **One zip per save** for you),
    choose your decrypted zip, and press **Convert to PS5**. You get a folder **`Victory save for PS5 (garlicsaves.com)`** with:
    - one zip per save, like `SARC0000 - Slam Dunk.zip` and `Autosave - Coffee Break.zip` (each holds exactly one save folder with `sce_sys`, as garlicsaves.com wants)
    - **`HOW TO PUT IT ON YOUR PS5 (garlicsaves.com).txt`**, which says which save each zip is
 
-![Victory to PS5 for a normal PS5](docs/images/to-ps5-normal-done.png)
+![PC to a normal PS5, done](docs/images/anything-vodka-to-ps5-normal-done.png)
 
 **3. Encrypt them:** on [garlicsaves.com › Encrypt](https://garlicsaves.com/encrypt), pick **your profile (account ID)**: it must be the PS5 account the save goes to.
    Then upload **one** zip (**browse zip**) and press **Encrypt**. Do it once for each zip.
@@ -257,101 +301,27 @@ for **your PS5 account ID**, so you don't need a jailbroken PS5.
 
 **4. Put them on your PS5** the way garlicsaves.com shows, start the game and load your save.
 
-## Mandy (Leonida launcher)
+## Command line (optional)
 
-[Mandy](https://github.com/ProjectLeonida/mandy) keeps GTA VI's saves **exactly like Victory** (same folders, same files), so both apps work with it.
-Just pick **Mandy** at the top of the app.
+`gta6save.exe` (on the [Releases](https://github.com/Noamb15/gta6-ps5-to-victory/releases) page) does the same in a console window.
+**Double-click it** and it asks you step by step (pick From and To from a list, drag your files into the window), then waits for Enter
+so you can read the result. Or give it everything at once:
 
-To move saves between **Victory and Mandy** (no PS5), use [**Victory to Mandy**](https://github.com/Noamb15/gta6-victory-to-mandy): it works both ways, Victory ➜ Mandy and Mandy ➜ Victory.
+```
+gta6save <from> <to> ...
+    from / to: ps5, victory, mandy, vodka, larpcity, minixs, larp-amd, victory-bogdy,
+               justcity, victory-xmem, darner, other
 
-> **Tested:** PS5 saves converted with these apps were restored in Mandy and loaded in the game, with the right names and progress.
-> A Mandy save converted to PS5 and back gives back **every file byte for byte**.
+gta6save ps5 <emulator> <decrypted PS5 save> [where to save]
+gta6save <emulator> ps5 <decrypted PS5 save zip> [its saves, or -] [where to save] [--normal-ps5] [--per-save | --all-in-one]
+gta6save <emulator> <emulator> [its saves, or -] [where to save]
+```
 
-### PS5 ➜ Mandy
+`-` (or nothing) means the emulator's saves on this PC. Left out, **where to save** is the emulator's data folder (found by itself),
+or the current folder for Victory, Mandy and the PS5. `gta6save --help` shows all of it. The older forms
+(`gta6save ps5-to-victory …` and `gta6save victory-to-ps5 …`, with `--mandy`, `--vodka`, `--larpcity` or any emulator name) still work.
 
-1. Open **PS5-save-to-Victory.exe** and pick **Mandy (Leonida launcher › Saves › Restore)** under **Play it on**.
-2. Choose your decrypted PS5 save zip and **any folder** to save in (for example Downloads). You get **`PS5 save for Mandy restore.zip`**.
-3. **Close the game.** In the **Leonida launcher**, open **Saves**, press **Restore …**, and pick that zip.
-4. Start the game and load your save.
-
-![PS5 to Mandy done](docs/images/ps5-to-mandy-done.png)
-
-- **Mandy backs up your current saves first** (a `…-before-restore.zip` in its backups folder), so you can go back.
-- It only replaces the saves in the zip: **your Mandy profile and settings stay**, and so does any slot the PS5 save doesn't have.
-- The zip keeps **Mandy's own profile** (Player), the same way the Victory zip keeps Victory's.
-
-### Mandy ➜ PS5
-
-1. Open **Victory-save-to-PS5.exe** and pick **Mandy (Leonida launcher)** under **Your saves are in**.
-   Step 1 then shows Mandy's saves folder (`%LOCALAPPDATA%\Leonida\d3d12\data\7952987A\saves`), found by itself.
-   You can also **Choose…** a backup zip from the launcher's **Saves › Back up**.
-2. The rest is the same as [Victory ➜ PS5](#victory--ps5-take-your-save-back): your PS5 template, your PS5 type, and where to save.
-
-![Mandy to PS5](docs/images/mandy-to-ps5.png)
-
-## VODKA
-
-[VODKA](https://github.com/skuza-oss/vodka) keeps GTA VI's saves **exactly like Victory and Mandy** (same folders, same files),
-in `%APPDATA%\app.skuza.vodka\data` (or `%LOCALAPPDATA%\larp\data`, or `LARP_DATA_DIR` if you set it).
-VODKA has no save import, so the app puts your saves **straight into VODKA's save folder**, carefully:
-
-- **It backs up VODKA's current saves first**, to `%APPDATA%\app.skuza.vodka\save-backups\VODKA saves before PS5 import <date>.zip`.
-- **It won't run while VODKA is open.** Close VODKA (and the game) first.
-- It adds each save **the way VODKA itself saves**: as a new version, one higher than what's there, so VODKA loads it.
-- **Your VODKA profile and settings stay as they are.** Slots the PS5 save doesn't have stay too.
-
-### PS5 ➜ VODKA
-
-1. **Close VODKA.** Open **PS5-save-to-Victory.exe** and pick **VODKA (straight in)** under **Play it on**.
-2. Choose your decrypted PS5 save zip. **Save it in** already shows VODKA's data folder, found by itself.
-3. Press **Convert**. Then start VODKA and load your save.
-
-![PS5 to VODKA done](docs/images/ps5-to-vodka-done.png)
-
-**To undo:** close VODKA, empty `…\data\7952987A\saves`, and unzip the backup into it.
-
-### VODKA ➜ PS5
-
-1. Open **Victory-save-to-PS5.exe** and pick **VODKA** under **Your saves are in**. Step 1 shows VODKA's saves folder, found by itself.
-2. The rest is the same as [Victory ➜ PS5](#victory--ps5-take-your-save-back).
-
-> **Tested:** PS5 saves put into VODKA with this app **loaded in the game**. A VODKA save converted to PS5 and back gives back every
-> file **byte for byte**, and the installed saves pass VODKA's own loading rule (profile and settings untouched).
-
-## LarpCity
-
-[LarpCity](https://github.com/larpcity/larp) keeps GTA VI's saves **exactly like the others** (VODKA is built on LarpCity's save code).
-LarpCity has no save import either, so it works **like VODKA: straight into its save folder**, with the same care:
-
-- **It backs up LarpCity's current saves first**, to `Larp\save-backups\LarpCity saves before PS5 import <date>.zip`.
-- **It won't run while LarpCity (`larp.exe`) is open.** Close the game first.
-- It adds each save **the way LarpCity itself saves**: a new, higher version, with the `blobs` file LarpCity writes next to it.
-- **Your profile and settings stay as they are.**
-
-**Where are LarpCity's saves?** In the **`data`** folder inside your **`Larp`** folder (next to `series-s.cmd` / `series-x.cmd`),
-because those launchers set `LARP_DATA_DIR` there. Started some other way, it's `%LOCALAPPDATA%\larp\data`.
-The app looks in `LARP_DATA_DIR`, `%LOCALAPPDATA%\larp\data` and a `Larp` folder in the usual places
-(Desktop, Downloads, Documents, `C:\Games`, `D:\Games`, `C:\`, `D:\`). If it doesn't find yours, press **Choose…** and pick your `Larp` folder.
-
-### PS5 ➜ LarpCity
-
-1. **Close the game.** Open **PS5-save-to-Victory.exe** and pick **LarpCity (straight in)** under **Play it on**.
-2. Choose your decrypted PS5 save zip. **Save it in** shows LarpCity's `data` folder (or press **Choose…** and pick your `Larp` folder).
-3. Press **Convert**. Then start the game with `series-s.cmd` / `series-x.cmd` and load your save.
-
-![PS5 to LarpCity done](docs/images/ps5-to-larpcity-done.png)
-
-**To undo:** close the game, empty `…\data\7952987A\saves`, and unzip the backup into it.
-
-### LarpCity ➜ PS5
-
-1. Open **Victory-save-to-PS5.exe** and pick **LarpCity** under **Your saves are in**. If step 1 is empty, press **Choose…** and pick
-   `Larp\data\7952987A\saves`.
-2. The rest is the same as [Victory ➜ PS5](#victory--ps5-take-your-save-back).
-
-> **Tested:** checked against LarpCity's own save code (`xgamesave.rs`) on a copy of a real save folder: the converted saves are the
-> newest complete versions LarpCity loads, the `blobs` count is right, and profile and settings are untouched. LarpCity ➜ PS5 gives
-> the same PS5 files byte for byte as the same saves from VODKA. Not loaded in the game yet: if you try it, please tell me in an issue.
+`GTA6-Save-to-Anything.exe` takes the same arguments: then it runs without a window and writes `gta6-save-to-anything.log` next to the result.
 
 ## Troubleshooting
 
@@ -359,40 +329,47 @@ The app looks in `LARP_DATA_DIR`, `%LOCALAPPDATA%\larp\data` and a `Larp` folder
 |---|---|
 | `No PS5 GTA VI story saves (SARC files) were found` | The save is still locked by the PS5. Decrypt it with a PS5 save tool first. |
 | `already fully decrypted (JSAV/JSON)` | You gave it the output of another save tool. Use the zip straight from your PS5 save tool. |
-| `already an Xbox/Victory save` | That's a Victory save, not a PS5 one. Choose your PS5 save. |
+| `already an Xbox/Victory save` | That's a PC save, not a PS5 one. Choose your PS5 save. |
 | `uses save format version N` / `unusual save flags` | Your save comes from a game update this tool doesn't know yet. Please open an issue. |
 | `may come from a game region or update this tool does not support yet` | Every save failed its checks. Please open an issue with the messages. |
-| `Victory's saves use a layout this tool does not know` | Victory or the game changed its save format. The tool stops so nothing breaks. Please open an issue. |
-| The game says **"Couldn't load"** | Your PS5 game is probably on a newer update than your Victory game dump. Update the dump to the same version. |
+| `… is running. Close the emulator (and the game) first` | Close the emulator you're putting the saves into, then press Convert again. |
+| `… save folder wasn't found` | Press **Choose...** and pick the emulator's `data` folder (the one with `7952987A` in it). Start the game in it once if it has never run. |
+| `… use the same save folder here, so they already share these saves` | Nothing to do: both emulators read the same saves. |
+| `There are no saves in that folder yet` (another emulator) | Start the game in that emulator and save once, then try again. |
+| `… use a layout this tool does not know` | The emulator or the game changed its save format. The tool stops so nothing breaks. Please open an issue. |
+| The game says **"Couldn't load"** | Your PS5 game is probably on a newer update than your PC game dump. Update the dump to the same version. |
 
 ## How it works
 
 GTA VI encrypts its story saves (`SARC` files) the same way on PS5 and Xbox, with the **same key**.
-So the encrypted save data is copied over **unchanged**. Only the small Xbox-specific parts are rebuilt:
+So the encrypted save data is copied over **unchanged**. Only the small platform parts are rebuilt:
 
-1. **Header:** format version `1` (PS5) ➜ `2` (Xbox), plus its checksum (Jenkins one-at-a-time, seed `0x4BF672ED`).
+1. **Header:** format version `1` (PS5) ⇄ `2` (Xbox), plus its checksum (Jenkins one-at-a-time, seed `0x4BF672ED`).
 2. **Integrity trailer:** the 32-byte SHA-256-based code at the end of the file.
-3. **Slot files:** the `1` (save header) and `manifest` files that Victory/Xbox keeps next to every save, in a folder named `SARCnnnn~<FNV-1a 64 hash>`.
+3. **Slot files:** the `1` (save header) and `manifest` files that every PC emulator keeps next to each save, in a folder named `SARCnnnn~<FNV-1a 64 hash>`.
+
+Between two PC emulators nothing needs rebuilding: all of them use the Xbox layout, so the save moves as it is (after the full check).
 
 Safety checks on every run:
-- It rebuilds the `1` and `manifest` files of every save Victory has on this PC and compares them byte for byte. If anything differs, it stops.
-- Every converted save is decrypted again, and must give back **exactly** the same game data as your PS5 save, with all integrity checks passing.
-- Your input files are never changed. A new zip is always written, never overwriting an old one.
+- It reads the saves already in the place it writes to, and stops if their layout isn't the one it knows.
+- Every save is decrypted again, and must give back **exactly** the same game data, with all integrity checks passing.
+- Your input files are never changed. A new zip is always written, never overwriting an old one. Saves put straight into an emulator
+  are backed up first, and it never writes while the emulator runs.
 
 Everything is written in **Rust**:
 
 | File | What it is |
 |---|---|
 | [`src/asav.rs`](src/asav.rs) | the save container: header, checksum, integrity trailer, decryption and all the checks |
-| [`src/ps5_to_victory.rs`](src/ps5_to_victory.rs) | PS5 ➜ Victory |
-| [`src/victory_to_ps5.rs`](src/victory_to_ps5.rs) | Victory ➜ PS5 (the same steps in reverse, version `2` ➜ `1`) |
-| [`src/victory.rs`](src/victory.rs) | Victory's save layout, slot files, and reading this PC's Victory profile |
+| [`src/ps5_to_victory.rs`](src/ps5_to_victory.rs) | PS5 ➜ PC, and putting saves into each emulator (import zip, or straight in) |
+| [`src/victory_to_ps5.rs`](src/victory_to_ps5.rs) | PC ➜ PS5 (the same steps in reverse, version `2` ➜ `1`) |
+| [`src/emu_to_emu.rs`](src/emu_to_emu.rs) | PC ➜ PC |
+| [`src/victory.rs`](src/victory.rs) | the emulators: where each keeps its saves, the save layout and slot files |
+| [`src/cli.rs`](src/cli.rs) | the command line |
 | [`src/params.rs`](src/params.rs) | downloads and checks alfizari's file, and reads the key values from it |
 | [`src/files.rs`](src/files.rs) | reading zips (also zips inside zips) and folders, writing zips |
-| [`src/gui/ui.rs`](src/gui/ui.rs) | the shared app window ([egui](https://github.com/emilk/egui)) |
-| [`src/bin/`](src/bin) | the two apps and the `gta6save` command-line tool |
-
-The Rust version was checked against the earlier Python version (v1.5.0) on 32 test cases: every zip it makes is identical, file for file and byte for byte.
+| [`src/gui/ui.rs`](src/gui/ui.rs) | the app window ([egui](https://github.com/emilk/egui)) |
+| [`src/bin/`](src/bin) | the app and the `gta6save` command-line tool |
 
 ### Build it yourself
 
@@ -402,7 +379,7 @@ Install [Rust](https://rustup.rs), then run:
 cargo build --release
 ```
 
-The apps appear in `target\release`: `PS5-save-to-Victory.exe`, `Victory-save-to-PS5.exe` and `gta6save.exe`.
+The app appears in `target\release`: `GTA6-Save-to-Anything.exe`, plus `gta6save.exe` (command line).
 
 ## Credits
 
@@ -418,20 +395,23 @@ This was only possible thanks to:
   **[readmet3xt-lab](https://github.com/readmet3xt-lab)**: [foxhound](https://github.com/readmet3xt-lab/foxhound), plus everyone else credited in their READMEs.
 - **Garlic Save Manager**: for decrypting PS5 saves.
 - **[ProjectLeonida](https://github.com/ProjectLeonida)**: [Mandy](https://github.com/ProjectLeonida/mandy), whose save notes and launcher (Saves › Back up / Restore) the Mandy support follows.
-- **[skuza-oss](https://github.com/skuza-oss)**: [VODKA](https://github.com/skuza-oss/vodka), whose save code (`xgamesave.rs`) the VODKA support follows.
-- **[LarpCity](https://github.com/larpcity)**: [larp](https://github.com/larpcity/larp), whose save code (`xgamesave.rs`) and save notes the LarpCity support follows.
-- **[egui / eframe](https://github.com/emilk/egui)** (app windows), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `ureq`, `flate2` and `chrono`, all MIT / Apache-2.0.
+- **[skuza-oss](https://github.com/skuza-oss)**: [VODKA](https://github.com/skuza-oss/vodka), **[LarpCity](https://github.com/larpcity)**: [larp](https://github.com/larpcity/larp),
+  **[Androtim](https://github.com/Androtim)**: [MiniXS](https://github.com/Androtim/MiniXS), **[iceboerg00](https://github.com/iceboerg00)**: [larp-amd](https://github.com/iceboerg00/larp-amd),
+  **[ByBogdy](https://github.com/ByBogdy)**: [victory-bogdy](https://github.com/ByBogdy/victory-bogdy), **[JustNowaa](https://github.com/JustNowaa)**: [JustCity](https://github.com/JustNowaa/JustCity)
+  and **[lobomfz](https://github.com/lobomfz)**: [VIctory-xmem](https://github.com/lobomfz/VIctory-xmem), whose save code (`xgamesave.rs`) and data folders the support for each follows.
+- **[PortWatch](https://portwatch-vi.xyz/)**: its ranking of the PC builds picked which emulators this supports.
+- **[egui / eframe](https://github.com/emilk/egui)** (app window), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `ureq`, `flate2` and `chrono`, all MIT / Apache-2.0.
 - Built by [Noamb15](https://github.com/Noamb15) with help from Claude (Anthropic).
 
 ## Disclaimer
 
-Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft, or the VIctory / VIctory-NVIDIA developers.
+Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft, or the developers of any emulator listed here.
 This repo contains **no game files, no saves, and no keys**. Only use it with saves you own. Keep backups.
 
 ## License
 
 The code in this repo is [MIT licensed](LICENSE). `gta6_save_tool.py` belongs to its author (alfizari) and is not part of this repo.
-The apps show **"Made by Noamb15"** at the bottom; clicking it opens [@BusiNoam on X](https://x.com/BusiNoam).
+The app shows **"Made by Noamb15"** at the bottom; clicking it opens [@BusiNoam on X](https://x.com/BusiNoam).
 Next to it are links to this repo and to [Ko-fi](https://ko-fi.com/noamb15). If this tool helped you, you can support it there:
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)

@@ -177,6 +177,10 @@ pub struct TestScript {
     pub stay_open: bool,
     /// choices to pick before anything else (index of the choice for each option card)
     pub options: Vec<usize>,
+    /// the route to pick first: (from, to)
+    pub route: Option<(usize, usize)>,
+    /// the window's height for screenshots (default 1300)
+    pub height: Option<f32>,
     pub asked: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -199,6 +203,8 @@ impl TestScript {
             report: s("report"),
             stay_open: v.get("stay_open").and_then(|x| x.as_bool()).unwrap_or(false),
             options: v.get("options").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as usize)).collect()).unwrap_or_default(),
+            height: v.get("height").and_then(|x| x.as_f64()).map(|h| h as f32),
+            route: v.get("route").and_then(|a| a.as_array()).and_then(|a| Some((a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize))),
             ..Default::default()
         })
     }
@@ -382,7 +388,9 @@ pub struct Look {
     /// a note at the top: title, text, and whether it is a warning (amber) or good news (green)
     pub banner: Option<(&'static str, &'static str, bool)>,
     pub go_text: &'static str,
-    pub steps: Vec<(&'static str, &'static str)>,
+    /// the "from ➜ to" card above everything else: (title, hint, the choices), picked with two dropdowns
+    pub route: Option<(&'static str, &'static str, Vec<&'static str>)>,
+    pub steps: Vec<(String, String)>,
     /// choice cards shown above the steps: (title, hint, the choices)
     pub options: Vec<(&'static str, &'static str, Vec<&'static str>)>,
     /// 64x64 RGBA pixels for the window's title bar icon
@@ -437,6 +445,11 @@ pub trait Converter {
         0
     }
     fn set_option(&mut self, _i: usize, _choice: usize) {}
+    /// The picked (from, to) of the route card (see Look::route).
+    fn route(&self) -> (usize, usize) {
+        (0, 0)
+    }
+    fn set_route(&mut self, _from: usize, _to: usize) {}
 }
 
 enum Msg {
@@ -472,17 +485,25 @@ pub struct Shell<C: Converter> {
     shot: Shot,
     shot_rx: Option<mpsc::Receiver<()>>,
     tex: Option<Textures>,
+    /// a new result: scroll it into view for the next few frames, until its size has settled (it can be
+    /// below the window's bottom edge)
+    scroll_to_result: u8,
+    /// test screenshots: when the result came (the picture waits for the scroll to it)
+    shot_since: Option<std::time::Instant>,
 }
 
 impl<C: Converter> Shell<C> {
     pub fn new(mut conv: C) -> Self {
-        let look = conv.look();
         let test = TestScript::from_env();
         if let Some(t) = &test {
+            if let Some((f, to)) = t.route {
+                conv.set_route(f, to);
+            }
             for (i, &c) in t.options.iter().enumerate() {
                 conv.set_option(i, c);
             }
         }
+        let look = conv.look(); // again: the route and options above can change the steps
         let shot = if test.as_ref().and_then(|t| t.shots_dir.as_ref()).is_some() { Shot::Opened } else { Shot::Idle };
         Shell {
             conv,
@@ -498,6 +519,8 @@ impl<C: Converter> Shell<C> {
             shot,
             shot_rx: None,
             tex: None,
+            scroll_to_result: 0,
+            shot_since: None,
         }
     }
 
@@ -551,6 +574,7 @@ impl<C: Converter> Shell<C> {
         }
         if let Some(r) = finished {
             self.rx = None;
+            self.scroll_to_result = 4;
             match r {
                 Ok(d) => {
                     let (title, next) = self.conv.success(&d);
@@ -669,10 +693,12 @@ impl<C: Converter> Shell<C> {
                 if !self.busy() && self.outcome.is_some() {
                     self.show_log = true;
                     self.shot = Shot::Finished;
+                    self.shot_since = Some(std::time::Instant::now());
                 }
             }
             Shot::Finished => {
-                if self.frames % 3 == 0 {
+                let settled = self.shot_since.map(|t| t.elapsed().as_millis() >= 900).unwrap_or(true);
+                if settled && self.frames % 3 == 0 {
                     self.screenshot(ctx, "3-done.png");
                     self.write_report();
                     self.shot = Shot::Idle;
@@ -687,6 +713,7 @@ impl<C: Converter> Shell<C> {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.frames += 1;
+        self.look = self.conv.look(); // the steps follow the choices
         self.poll();
         if self.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -832,6 +859,82 @@ impl<C: Converter> Shell<C> {
                 });
         }
 
+        // the route: from ➜ to, two dropdowns and a swap button
+        if let Some((title, hint, choices)) = self.look.route.clone() {
+            let (mut from, mut to) = self.conv.route();
+            let (old_from, old_to) = (from, to);
+            egui::Frame::new()
+                .fill(th.card)
+                .stroke(Stroke::new(1.5, th.card_line))
+                .corner_radius(CornerRadius::same(16))
+                .inner_margin(Margin::symmetric(16, 12))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(RichText::new(title).font(black(15.5)).color(Color32::WHITE));
+                    ui.add(egui::Label::new(RichText::new(hint).size(13.0).color(th.hint)).wrap());
+                    ui.add_space(6.0);
+                    let busy = self.busy();
+                    ui.horizontal(|ui| {
+                        let swap_w = 44.0;
+                        let w = ((ui.available_width() - swap_w - 4.0 * ui.spacing().item_spacing.x) / 2.0).max(120.0);
+                        let pick = |ui: &mut egui::Ui, id: &str, label: &str, value: &mut usize| {
+                            ui.vertical(|ui| {
+                                ui.label(RichText::new(label).font(semibold(13.0)).color(th.hint));
+                                let shown = choices.get(*value).copied().unwrap_or("");
+                                ui.add_enabled_ui(!busy, |ui| {
+                                    let v = ui.visuals_mut();
+                                    for wv in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+                                        wv.weak_bg_fill = th.field;
+                                        wv.bg_fill = th.field;
+                                        wv.corner_radius = CornerRadius::same(9);
+                                    }
+                                    v.widgets.inactive.bg_stroke = Stroke::new(1.5, th.field_line);
+                                    v.widgets.hovered.bg_stroke = Stroke::new(1.5, th.button_line);
+                                    v.widgets.open.bg_stroke = Stroke::new(1.5, th.done_line);
+                                    v.window_fill = Color32::from_rgb(0x12, 0x0A, 0x20);
+                                    v.window_stroke = Stroke::new(1.5, th.card_line);
+                                    v.selection.bg_fill = th.done_badge;
+                                    ui.spacing_mut().interact_size.y = 34.0;
+                                    egui::ComboBox::from_id_salt(id)
+                                        .width(w)
+                                        .height(560.0)
+                                        .selected_text(RichText::new(shown).font(semibold(14.5)).color(Color32::WHITE))
+                                        .show_ui(ui, |ui| {
+                                            ui.spacing_mut().item_spacing.y = 2.0;
+                                            let v = ui.visuals_mut();
+                                            v.selection.bg_fill = th.done_badge;
+                                            v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+                                            v.widgets.hovered.weak_bg_fill = th.button;
+                                            v.widgets.hovered.bg_stroke = Stroke::new(1.0, th.button_line);
+                                            for (k, c) in choices.iter().enumerate() {
+                                                ui.selectable_value(value, k, RichText::new(*c).font(semibold(14.0)));
+                                            }
+                                        });
+                                });
+                            });
+                        };
+                        pick(ui, "route-from", "From", &mut from);
+                        ui.vertical(|ui| {
+                            ui.add_space(20.0);
+                            let b = egui::Button::new(RichText::new("⇄").font(black(18.0)).color(Color32::WHITE))
+                                .fill(th.button)
+                                .stroke(Stroke::new(1.5, th.button_line))
+                                .corner_radius(CornerRadius::same(9))
+                                .min_size(Vec2::new(swap_w, 34.0));
+                            if ui.add_enabled(!busy, b).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Swap From and To").clicked() {
+                                std::mem::swap(&mut from, &mut to);
+                            }
+                        });
+                        pick(ui, "route-to", "To", &mut to);
+                    });
+                });
+            if (from, to) != (old_from, old_to) {
+                self.conv.set_route(from, to);
+                self.outcome = None;
+            }
+        }
+
         // choice cards
         let options = self.look.options.clone();
         for (k, (title, hint, choices)) in options.iter().enumerate() {
@@ -897,8 +1000,8 @@ impl<C: Converter> Shell<C> {
                         ui.add_space(6.0);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
-                            ui.label(RichText::new(*title).font(black(15.5)).color(Color32::WHITE));
-                            ui.add(egui::Label::new(RichText::new(*hint).size(13.0).color(th.hint)).wrap());
+                            ui.label(RichText::new(title.as_str()).font(black(15.5)).color(Color32::WHITE));
+                            ui.add(egui::Label::new(RichText::new(hint.as_str()).size(13.0).color(th.hint)).wrap());
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 let bw = 100.0;
@@ -971,12 +1074,13 @@ impl<C: Converter> Shell<C> {
 
         // result
         let mut open = false;
+        let mut result_rect: Option<egui::Rect> = None;
         if let Some(o) = &self.outcome {
             let (bg, line) = match o {
                 Outcome::Ok { .. } => (Color32::from_rgba_unmultiplied(0x0A, 0x2A, 0x22, 235), Color32::from_rgb(0x19, 0xE6, 0xC1)),
                 Outcome::Err(_) => (Color32::from_rgba_unmultiplied(0x30, 0x0C, 0x16, 235), Color32::from_rgb(0xFF, 0x5A, 0x7A)),
             };
-            egui::Frame::new().fill(bg).stroke(Stroke::new(2.0, line)).corner_radius(CornerRadius::same(16)).inner_margin(Margin::symmetric(18, 14)).show(
+            let card = egui::Frame::new().fill(bg).stroke(Stroke::new(2.0, line)).corner_radius(CornerRadius::same(16)).inner_margin(Margin::symmetric(18, 14)).show(
                 ui,
                 |ui| {
                     ui.set_width(ui.available_width());
@@ -1008,6 +1112,7 @@ impl<C: Converter> Shell<C> {
                     }
                 },
             );
+            result_rect = Some(card.response.rect);
         }
         if open {
             self.open_folder();
@@ -1037,6 +1142,12 @@ impl<C: Converter> Shell<C> {
                         ui.add(egui::Label::new(RichText::new(&self.log).monospace().size(12.5).color(Color32::from_rgb(0xD8, 0xDE, 0xEA))).wrap());
                     });
                 });
+        }
+        // last, so the window's own scroll area takes it (not the log's, which is inside it)
+        if let Some(rect) = result_rect.filter(|_| self.scroll_to_result > 0) {
+            self.scroll_to_result -= 1;
+            ui.scroll_to_rect(rect, Some(Align::Max));
+            ui.ctx().request_repaint();
         }
     }
 }
@@ -1158,11 +1269,12 @@ pub fn setup(ctx: &egui::Context) {
 /// Native window options shared by both apps.
 pub fn options(title: &str, icon: &[u8]) -> eframe::NativeOptions {
     // tests that take the README screenshots use a tall window so everything fits in one picture
-    let tall = TestScript::from_env().map(|t| t.shots_dir.is_some()).unwrap_or(false);
+    let test = TestScript::from_env();
+    let tall = test.as_ref().filter(|t| t.shots_dir.is_some()).map(|t| t.height.unwrap_or(1300.0));
     eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title)
-            .with_inner_size(if tall { [860.0, 1300.0] } else { [840.0, 760.0] })
+            .with_inner_size(match tall { Some(h) => [860.0, h], None => [840.0, 760.0] })
             .with_min_inner_size([720.0, 520.0])
             .with_drag_and_drop(true)
             .with_icon(egui::IconData { rgba: icon.to_vec(), width: 64, height: 64 }),
@@ -1214,6 +1326,17 @@ pub fn headless(log_name: &str, dest: &str, job: Job) -> i32 {
     };
     let dest_dir = if dest.to_lowercase().ends_with(".zip") { dir_of(dest) } else { dest.to_string() };
     let (dir, code) = match r {
+        // saves put straight into an emulator: the log goes next to its data folder (where its save-backups
+        // are), never into the save folder itself
+        Ok((out, _, _)) if out.is_dir() => (
+            out.ancestors()
+                .find(|a| a.file_name().map(|n| n.eq_ignore_ascii_case("7952987A")).unwrap_or(false))
+                .and_then(|t| t.parent())
+                .and_then(|d| d.parent())
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or(dest_dir.clone()),
+            0,
+        ),
         Ok((out, _, _)) => (out.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(), 0),
         Err(e) => {
             lines.push(format!("ERROR: {}", e));

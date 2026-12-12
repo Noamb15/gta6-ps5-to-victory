@@ -12,8 +12,7 @@ fn main() {
     let root = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     let out = std::env::var("OUT_DIR").unwrap();
     for (bin, icon, desc) in [
-        ("PS5-save-to-Victory", "ps5-to-victory.ico", "GTA VI - PS5 save to Victory"),
-        ("Victory-save-to-PS5", "victory-to-ps5.ico", "GTA VI - Victory save to PS5"),
+        ("GTA6-Save-to-Anything", "anything.ico", "GTA VI Save to Anything - PS5 and PC emulator saves"),
         ("gta6save", "gta6save.ico", "GTA VI save converter (command line)"),
     ] {
         let icon_path = Path::new(&root).join("assets").join(icon);
@@ -36,7 +35,7 @@ BEGIN
       VALUE "InternalName", "{bin}"
       VALUE "LegalCopyright", "MIT License - made by Noamb15"
       VALUE "OriginalFilename", "{bin}.exe"
-      VALUE "ProductName", "GTA VI PS5 <-> Victory save converter"
+      VALUE "ProductName", "GTA VI Save to Anything"
       VALUE "ProductVersion", "{version}"
     END
   END

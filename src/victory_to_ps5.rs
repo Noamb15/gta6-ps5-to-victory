@@ -276,11 +276,11 @@ pub fn read_victory_saves(source: Option<&Path>, log: Log) -> Result<BTreeMap<St
         if let Some(src) = source {
             if files::iter_files(src).map(|v| v.iter().any(|(n, _)| n.contains("sdimg_"))).unwrap_or(false) {
                 return Err(Error::user(
-                    "The zip you chose as your Victory saves is a PS5 save, not a Victory save.\nUse your Victory saves folder (step 1 fills it in by itself),\nor choose a zip made by F1 > EXPORT SAVE.",
+                    "The zip you chose as your emulator saves is a PS5 save, not a PC emulator save.\nUse your emulator's saves folder (step 1 fills it in by itself),\nor a save zip from it (Victory: F1 > EXPORT SAVE).",
                 ));
             }
         }
-        return Err(Error::user("No Victory story saves (SARC) were found there.\nSave in the game first, or choose a zip made by F1 > EXPORT SAVE."));
+        return Err(Error::user("No GTA VI story saves (SARC) were found there.\nSave in the game first, or choose the emulator's data folder or a save zip (Victory: F1 > EXPORT SAVE)."));
     }
     Ok(found)
 }

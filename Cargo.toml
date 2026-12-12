@@ -1,8 +1,8 @@
 [package]
 name = "gta6save"
-version = "2.4.0"
+version = "3.0.0"
 edition = "2024"
-description = "Convert GTA VI saves both ways between PS5 and Victory (the Xbox Series build on PC)."
+description = "Move GTA VI saves between PS5 and any PC emulator (Victory, Mandy, VODKA, LarpCity, ...), and between emulators."
 license = "MIT"
 repository = "https://github.com/Noamb15/gta6-ps5-to-victory"
 authors = ["Noamb15"]
@@ -25,12 +25,8 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
 
 [[bin]]
-name = "PS5-save-to-Victory"
-path = "src/bin/ps5_app.rs"
-
-[[bin]]
-name = "Victory-save-to-PS5"
-path = "src/bin/to_ps5_app.rs"
+name = "GTA6-Save-to-Anything"
+path = "src/bin/anything_app.rs"
 
 [profile.release]
 opt-level = 3

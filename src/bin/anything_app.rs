@@ -1,0 +1,535 @@
+//! GTA6-Save-to-Anything.exe: one window for every direction.
+//!
+//! "From" and "To" pick the two sides: the PS5, or any of the PC emulators (Victory, Mandy, VODKA, LarpCity,
+//! MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem, Darner, or another build with the same save
+//! files). The steps follow the choice:
+//!   PS5 -> PC:  your decrypted PS5 save, then where it goes
+//!   PC -> PS5:  your PC saves (found by themselves), your decrypted PS5 save (the template), save as
+//!   PC -> PC:   your PC saves (found by themselves), then where they go
+//! Victory gets a zip for F1 > IMPORT SAVE, Mandy a zip for Saves > Restore; every other emulator gets the
+//! saves straight into its save folder (after a backup, never while it runs).
+//! Command line (no window): GTA6-Save-to-Anything.exe <from> <to> ... (like gta6save.exe; the log is
+//! written next to the result).
+
+#![windows_subsystem = "windows"]
+
+#[path = "../gui/ui.rs"]
+mod ui;
+
+use gta6save::cli::{self, Side};
+use gta6save::victory::Emu;
+use gta6save::victory_to_ps5::{self, Console, Options, Pack};
+use std::path::{Path, PathBuf};
+use ui::{Color32, Converter, Dialogs, Done, Job, Look, Settings, Theme};
+
+const APP_NAME: &str = "GTA VI Save to Anything";
+
+/// What each step asks for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Step {
+    /// the decrypted PS5 save (the saves from the PS5, or the template going to it)
+    Ps5,
+    /// the PC emulator's saves
+    PcSaves,
+    /// where the PS5 zip goes
+    SaveAs,
+    /// where the saves go on the PC (a data folder, or where the import zip goes)
+    PcDest,
+}
+
+struct App {
+    from: Side,
+    to: Side,
+    ps5: String,
+    source: String,
+    out: String,
+    dest: String,
+    opts: Options,
+    settings: Settings,
+}
+
+/// The sides in the dropdowns' order: the PS5, then every emulator.
+fn sides() -> Vec<Side> {
+    std::iter::once(Side::Ps5).chain(Emu::ALL.into_iter().map(Side::Pc)).collect()
+}
+
+fn side_index(s: Side) -> usize {
+    sides().iter().position(|x| *x == s).unwrap_or(0)
+}
+
+fn side_key(s: Side) -> &'static str {
+    match s {
+        Side::Ps5 => "ps5",
+        Side::Pc(e) => e.key(),
+    }
+}
+
+/// The emulator's saves on this PC, as shown in step 1 (…\data\7952987A\saves), or "".
+fn found_saves(e: Emu) -> String {
+    e.save_folder().and_then(|f| f.parent().and_then(|p| p.parent()).map(ui::norm)).unwrap_or_default()
+}
+
+fn opts_from(settings: &Settings) -> Options {
+    let console = if settings.get("console") == "normal" { Console::Normal } else { Console::Jailbroken };
+    let mut o = Options::for_console(console);
+    match settings.get("pack").as_str() {
+        "per_save" => o.pack = Pack::PerSave,
+        "all_in_one" => o.pack = Pack::AllInOne,
+        _ => {}
+    }
+    o
+}
+
+impl App {
+    fn steps(&self) -> Vec<Step> {
+        match (self.from, self.to) {
+            (Side::Ps5, Side::Ps5) => vec![],
+            (Side::Ps5, Side::Pc(_)) => vec![Step::Ps5, Step::PcDest],
+            (Side::Pc(_), Side::Ps5) => vec![Step::PcSaves, Step::Ps5, Step::SaveAs],
+            (Side::Pc(_), Side::Pc(_)) => vec![Step::PcSaves, Step::PcDest],
+        }
+    }
+
+    fn value(&self, s: Step) -> &str {
+        match s {
+            Step::Ps5 => &self.ps5,
+            Step::PcSaves => &self.source,
+            Step::SaveAs => &self.out,
+            Step::PcDest => &self.dest,
+        }
+    }
+
+    /// "Step 2 of 3: " for the dialog titles.
+    fn step_of(&self, s: Step) -> String {
+        let all = self.steps();
+        let i = all.iter().position(|x| *x == s).unwrap_or(0);
+        format!("Step {} of {}: ", i + 1, all.len())
+    }
+
+    fn dest_key(&self) -> String {
+        format!("dest_{}", side_key(self.to))
+    }
+
+    /// The remembered place for the saves going to this emulator (a direct one: its data folder on this PC).
+    fn dest_for(&self) -> String {
+        let Side::Pc(e) = self.to else { return String::new() };
+        let d = self.settings.get(&self.dest_key());
+        if !d.is_empty() && Path::new(&d).is_dir() {
+            return d;
+        }
+        if e.is_direct() {
+            e.data_folder().map(|f| ui::norm(&f)).unwrap_or_default()
+        } else {
+            String::new()
+        }
+    }
+
+    /// Fills in what the new route can find by itself.
+    fn refill(&mut self) {
+        self.source = match self.from {
+            Side::Pc(e) => found_saves(e),
+            Side::Ps5 => String::new(),
+        };
+        self.dest = self.dest_for();
+        self.settings.set("from", side_key(self.from));
+        self.settings.set("to", side_key(self.to));
+    }
+
+    fn use_ps5(&mut self, path: &str, d: &mut Dialogs) -> bool {
+        if victory_to_ps5::zip_kind(Path::new(path)) == Some("victory") {
+            d.warn(
+                APP_NAME,
+                "That is a PC emulator save, not your PS5 save.\n\nHere, choose the zip you got from Garlic Save Manager\n(for example PPSA38500_saves_dec.zip, usually in your Downloads).",
+            );
+            return false;
+        }
+        self.ps5 = path.to_string();
+        self.settings.set("ps5_dir", &ui::dir_of(path));
+        true
+    }
+
+    fn use_source(&mut self, path: &str, d: &mut Dialogs) -> bool {
+        if victory_to_ps5::zip_kind(Path::new(path)) == Some("ps5") {
+            d.warn(
+                APP_NAME,
+                "That is your PS5 save, not PC emulator saves.\n\nTo bring a PS5 save over, pick PS5 under From.",
+            );
+            return false;
+        }
+        self.source = path.to_string();
+        self.settings.set("source_dir", &ui::dir_of(path));
+        true
+    }
+
+    fn pick_ps5(&mut self, d: &mut Dialogs) -> bool {
+        loop {
+            let start = match self.settings.get("ps5_dir") {
+                s if !s.is_empty() => s,
+                _ => ui::downloads(),
+            };
+            let title = format!("{}choose your DECRYPTED PS5 save zip (from Garlic Save Manager)", self.step_of(Step::Ps5));
+            let Some(p) = d.open_zip(&title, &start) else {
+                return false;
+            };
+            if self.use_ps5(&p, d) {
+                return true;
+            }
+        }
+    }
+
+    fn pick_source(&mut self, d: &mut Dialogs) -> bool {
+        let Side::Pc(e) = self.from else { return false };
+        let start = match self.settings.get("source_dir") {
+            s if !s.is_empty() => s,
+            _ => e.data_folder().map(|f| ui::norm(&f)).unwrap_or_default(),
+        };
+        loop {
+            // Victory and Mandy make save zips (F1 > EXPORT SAVE, Saves > Back up); the others: their data folder
+            let p = match e {
+                Emu::Victory => d.open_zip(&format!("{}choose a Victory save zip (F1 › EXPORT SAVE)", self.step_of(Step::PcSaves)), &start),
+                Emu::Mandy => d.open_zip(&format!("{}choose a Mandy save backup zip (Leonida launcher › Saves › Back up)", self.step_of(Step::PcSaves)), &start),
+                e => d.folder(&format!("{}choose {}'s data folder ({})", self.step_of(Step::PcSaves), e.display(), e.data_hint()), &start),
+            };
+            let Some(p) = p else { return false };
+            if self.use_source(&p, d) {
+                return true;
+            }
+        }
+    }
+
+    fn pick_save_as(&mut self, d: &mut Dialogs) -> bool {
+        let start = if !self.out.is_empty() {
+            ui::dir_of(&self.out)
+        } else {
+            match self.settings.get("dest_dir") {
+                s if !s.is_empty() => s,
+                _ => ui::downloads(),
+            }
+        };
+        let Some(p) = d.save_zip(&format!("{}save the new PS5 save as...", self.step_of(Step::SaveAs)), &start, self.opts.out_name()) else {
+            return false;
+        };
+        self.settings.set("dest_dir", &ui::dir_of(&p));
+        self.out = p;
+        true
+    }
+
+    fn pick_dest(&mut self, d: &mut Dialogs) -> bool {
+        let Side::Pc(e) = self.to else { return false };
+        let start = if !self.dest.is_empty() {
+            self.dest.clone()
+        } else if e == Emu::Mandy {
+            ui::downloads()
+        } else if Path::new("C:\\Games").is_dir() && e == Emu::Victory {
+            "C:\\Games".to_string()
+        } else {
+            String::new()
+        };
+        let step = self.step_of(Step::PcDest);
+        let title = match e {
+            Emu::Victory => format!("{step}where to save? Choose your game's Saves folder (next to game_scarlett_master.exe)"),
+            Emu::Mandy => format!("{step}where to save the zip for Mandy? (any folder, e.g. Downloads)"),
+            e => format!("{step}choose {}'s data folder ({})", e.display(), e.data_hint()),
+        };
+        let Some(mut p) = d.folder(&title, &start) else {
+            return false;
+        };
+        if e == Emu::Victory && Path::new(&p).join("game_scarlett_master.exe").is_file() {
+            p = ui::norm(&Path::new(&p).join("Saves")); // the game folder was chosen: use its Saves folder
+        }
+        self.dest = p.clone();
+        let key = self.dest_key();
+        self.settings.set(&key, &p);
+        true
+    }
+
+    fn step_text(&self, s: Step) -> (String, String) {
+        match (s, self.from, self.to) {
+            (Step::Ps5, Side::Ps5, _) => (
+                "Your decrypted PS5 save".into(),
+                "PPSA38500_saves_dec.zip, from Garlic Save Manager: BROWSE › ⋮ next to GTA VI › Export All Decrypted. No need to unzip it. You can also drop it on this window.".into(),
+            ),
+            (Step::Ps5, _, _) => (
+                "Your decrypted PS5 save".into(),
+                "A fresh PPSA38500_saves_dec.zip from YOUR PS5: Garlic Save Manager › BROWSE › ⋮ next to GTA VI › Export All Decrypted. It holds your PS5 account's files. Your PS5 needs a save in each slot you bring back.".into(),
+            ),
+            (Step::PcSaves, Side::Pc(Emu::Other), _) => (
+                "Your emulator's saves".into(),
+                "Choose your emulator's data folder (the one with 7952987A in it), or a save zip from it.".into(),
+            ),
+            (Step::PcSaves, Side::Pc(e), _) => (
+                format!("Your {} saves", e.display()),
+                format!(
+                    "Found on this PC by themselves when it has saves. Or choose {}.",
+                    match e {
+                        Emu::Victory => "a zip made by F1 › EXPORT SAVE".to_string(),
+                        Emu::Mandy => "a backup zip from the Leonida launcher › Saves › Back up".to_string(),
+                        e => format!("its data folder ({})", e.data_hint()),
+                    }
+                ),
+            ),
+            (Step::SaveAs, _, _) => (
+                "Save as".into(),
+                "Where to save. All in one: this zip. One zip per save: a folder with this name, with a zip for each save in it.".into(),
+            ),
+            (Step::PcDest, _, Side::Pc(Emu::Victory)) => (
+                "Save it in".into(),
+                "Your game's Saves folder, next to game_scarlett_master.exe (the game folder works too). Then F1 › IMPORT SAVE in the game.".into(),
+            ),
+            (Step::PcDest, _, Side::Pc(Emu::Mandy)) => (
+                "Save it in".into(),
+                "Any folder. Then the Leonida launcher › Saves › Restore, and pick the zip.".into(),
+            ),
+            (Step::PcDest, _, Side::Pc(Emu::Other)) => (
+                "Your emulator's data folder".into(),
+                "The folder with 7952987A in it. It must already have a save, so the layout can be checked. Close the emulator first: its saves are backed up, then the new ones go straight in.".into(),
+            ),
+            (Step::PcDest, _, Side::Pc(e)) => (
+                format!("{}'s data folder", e.display()),
+                format!(
+                    "Found by itself when {} has run once ({}). Close it first: its saves are backed up, then the new ones go straight in.",
+                    e.display(),
+                    e.data_hint()
+                ),
+            ),
+            (Step::PcDest, _, Side::Ps5) | (Step::PcSaves, Side::Ps5, _) => (String::new(), String::new()),
+        }
+    }
+}
+
+impl Converter for App {
+    fn look(&self) -> Look {
+        let mut options = Vec::new();
+        if self.to == Side::Ps5 {
+            options.push((
+                "Your PS5",
+                "Decides the steps you get for putting the saves on your PS5.",
+                vec!["Jailbroken PS5 (Garlic Save Manager)", "Normal PS5 (garlicsaves.com)"],
+            ));
+            options.push((
+                "Files",
+                "garlicsaves.com encrypts one save at a time, so \"One zip per save\" fits it. Garlic's IMPORT takes them all at once.",
+                vec!["All in one zip", "One zip per save"],
+            ));
+        }
+        Look {
+            window_title: APP_NAME,
+            title: "GTA VI Save to Anything",
+            subtitle: "Moves your GTA VI story saves between your PS5 and 10 PC emulators, or from one emulator to another.",
+            chip: "PS5 ⇄ 10 PC EMULATORS",
+            banner: None,
+            go_text: if self.to == Side::Ps5 { "Convert to PS5" } else { "Convert" },
+            route: Some((
+                "Move saves",
+                "All the PC emulators run the same Xbox build and keep the same save files, so saves move between any of them.",
+                vec![
+                    "PS5",
+                    "Victory",
+                    "Mandy (Leonida launcher)",
+                    "VODKA",
+                    "LarpCity",
+                    "MiniXS",
+                    "larp-amd",
+                    "victory-bogdy",
+                    "JustCity",
+                    "VIctory-xmem",
+                    "Darner",
+                    "Another emulator (choose its folder)",
+                ],
+            )),
+            steps: self.steps().into_iter().map(|s| self.step_text(s)).collect(),
+            options,
+            icon: include_bytes!("../../assets/anything.rgba"),
+            theme: Theme {
+                background: include_bytes!("../../assets/sunset-bg.png"),
+                header: include_bytes!("../../assets/anything-header.png"),
+                card: Color32::from_rgba_unmultiplied(24, 8, 44, 215),
+                card_line: Color32::from_rgba_unmultiplied(255, 79, 163, 110),
+                done_line: Color32::from_rgb(0x19, 0xE6, 0xC1),
+                badge: Color32::from_rgb(0xFF, 0x2D, 0x9B),
+                done_badge: Color32::from_rgb(0x12, 0xB8, 0x9B),
+                field: Color32::from_rgba_unmultiplied(8, 2, 18, 190),
+                field_line: Color32::from_rgba_unmultiplied(255, 140, 200, 60),
+                button: Color32::from_rgba_unmultiplied(255, 79, 163, 60),
+                button_line: Color32::from_rgb(0xFF, 0x4F, 0xA3),
+                go: (Color32::from_rgb(0xFF, 0x4F, 0xA3), Color32::from_rgb(0xFF, 0x92, 0x48)),
+                chip: (Color32::from_rgba_unmultiplied(255, 45, 155, 70), Color32::from_rgb(0xFF, 0x4F, 0xA3), Color32::from_rgb(0xFF, 0xE3, 0xF1)),
+                subtitle: Color32::from_rgb(0xFF, 0xE3, 0xF1),
+                hint: Color32::from_rgb(0xE3, 0xC2, 0xEE),
+                link: Color32::from_rgb(0xFF, 0xB3, 0xDC),
+                footer: Color32::from_rgba_unmultiplied(14, 3, 26, 215),
+            },
+        }
+    }
+    fn values(&self) -> Vec<String> {
+        self.steps().into_iter().map(|s| self.value(s).to_string()).collect()
+    }
+    fn choose(&mut self, i: usize, d: &mut Dialogs) -> bool {
+        match self.steps().get(i) {
+            Some(Step::Ps5) => self.pick_ps5(d),
+            Some(Step::PcSaves) => self.pick_source(d),
+            Some(Step::SaveAs) => self.pick_save_as(d),
+            Some(Step::PcDest) => self.pick_dest(d),
+            None => false,
+        }
+    }
+    // The window opens without asking anything (the route comes first). Test runs answer every step here.
+    fn first_run(&mut self, d: &mut Dialogs) -> bool {
+        if d.test.is_none() {
+            return false;
+        }
+        for (i, s) in self.steps().into_iter().enumerate() {
+            if self.value(s).is_empty() && !self.choose(i, d) {
+                return false;
+            }
+        }
+        self.ready().is_none()
+    }
+    fn on_drop(&mut self, path: &str, d: &mut Dialogs) {
+        let steps = self.steps();
+        match victory_to_ps5::zip_kind(Path::new(path)) {
+            Some("ps5") if steps.contains(&Step::Ps5) => {
+                self.use_ps5(path, d);
+            }
+            Some("ps5") => d.warn(APP_NAME, "That is a PS5 save. To use it, pick PS5 under From (or under To, to bring PC saves back to it)."),
+            Some("victory") if steps.contains(&Step::PcSaves) => {
+                self.use_source(path, d);
+            }
+            _ if Path::new(path).is_dir() && steps.contains(&Step::PcDest) && self.to != Side::Pc(Emu::Mandy) => {
+                self.dest = path.to_string();
+                let key = self.dest_key();
+                self.settings.set(&key, path);
+            }
+            _ => d.warn(APP_NAME, "That doesn't look like a GTA VI save from a PC emulator, or a decrypted PS5 save."),
+        }
+    }
+    fn ready(&self) -> Option<String> {
+        if self.from == Side::Ps5 && self.to == Side::Ps5 {
+            return Some("Both sides are the PS5. Pick a PC emulator under From or To.".into());
+        }
+        if self.from == self.to && self.from != Side::Pc(Emu::Other) {
+            return Some("From and To are the same. Pick where the saves should go under To.".into());
+        }
+        for (i, s) in self.steps().into_iter().enumerate() {
+            if !self.value(s).is_empty() {
+                continue;
+            }
+            let n = i + 1;
+            return Some(match (s, self.from, self.to) {
+                (Step::Ps5, _, _) => format!("Choose your decrypted PS5 save zip (step {n})."),
+                (Step::PcSaves, Side::Pc(Emu::Victory), _) => format!("No Victory saves on this PC: choose a zip made by F1 › EXPORT SAVE (step {n})."),
+                (Step::PcSaves, Side::Pc(Emu::Mandy), _) => format!("No Mandy saves on this PC: choose a backup zip from the Leonida launcher › Saves (step {n})."),
+                (Step::PcSaves, Side::Pc(e), _) => format!("No {} saves found on this PC: choose its data folder (step {n}).", e.display()),
+                (Step::SaveAs, _, _) => format!("Choose where to save the new zip (step {n})."),
+                (Step::PcDest, _, Side::Pc(Emu::Victory)) => format!("Choose where to save it: your game's Saves folder (step {n})."),
+                (Step::PcDest, _, Side::Pc(Emu::Mandy)) => format!("Choose where to save the zip for Mandy (step {n})."),
+                (Step::PcDest, _, Side::Pc(e)) => format!("Choose {}'s data folder (step {n}). Start the game in it once if it has never run.", e.display()),
+                _ => format!("Step {n} is missing."),
+            });
+        }
+        None
+    }
+    fn job(&self) -> Job {
+        let (from, to, opts) = (self.from, self.to, self.opts);
+        let ps5 = (!self.ps5.is_empty()).then(|| PathBuf::from(&self.ps5));
+        let source = (!self.source.is_empty()).then(|| PathBuf::from(&self.source));
+        let target = PathBuf::from(if to == Side::Ps5 { &self.out } else { &self.dest });
+        Box::new(move |log| cli::convert(from, to, ps5.as_deref(), source.as_deref(), &target, opts, log).map(|(p, n, skipped, _)| (p, n, skipped)))
+    }
+    fn route(&self) -> (usize, usize) {
+        (side_index(self.from), side_index(self.to))
+    }
+    fn set_route(&mut self, from: usize, to: usize) {
+        let all = sides();
+        let (new_from, new_to) = (all.get(from).copied().unwrap_or(Side::Ps5), all.get(to).copied().unwrap_or(Side::Pc(Emu::Victory)));
+        self.from = new_from;
+        self.to = new_to;
+        self.refill(); // the chosen PS5 zip stays: it is the same file either way (the saves, or the template)
+    }
+    fn option(&self, i: usize) -> usize {
+        match i {
+            0 => (self.opts.console == Console::Normal) as usize,
+            _ => (self.opts.pack == Pack::PerSave) as usize,
+        }
+    }
+    fn set_option(&mut self, i: usize, choice: usize) {
+        if i == 0 {
+            let old_name = self.opts.out_name();
+            self.opts = Options::for_console(if choice == 1 { Console::Normal } else { Console::Jailbroken });
+            self.settings.set("console", if choice == 1 { "normal" } else { "jailbroken" });
+            self.settings.set("pack", "");
+            // a "Save as" name that is still the other PS5's default name follows the choice
+            if Path::new(&self.out).file_name().map(|n| n.to_string_lossy() == old_name).unwrap_or(false) {
+                self.out = Path::new(&self.out).with_file_name(self.opts.out_name()).to_string_lossy().to_string();
+            }
+        } else {
+            self.opts.pack = if choice == 1 { Pack::PerSave } else { Pack::AllInOne };
+            self.settings.set("pack", if choice == 1 { "per_save" } else { "all_in_one" });
+        }
+    }
+    fn success(&self, done: &Done) -> (String, Vec<(String, bool, Option<ui::Color32>)>) {
+        let n = done.1;
+        let mut next = match self.to {
+            Side::Ps5 => {
+                let (main, more) = victory_to_ps5::next_steps(self.opts, n);
+                vec![(main, true, None), (more, false, None)]
+            }
+            Side::Pc(Emu::Mandy) => vec![
+                ("Next: close the game. In the Leonida launcher open Saves, press Restore …, and pick this zip.".to_string(), true, None),
+                ("Mandy backs up your current saves first and keeps your own profile and settings. Then start the game and load your save.".to_string(), false, None),
+            ],
+            Side::Pc(Emu::Victory) => vec![
+                ("Next: in the game press F1 › IMPORT SAVE, pick this zip, and restart the game.".to_string(), true, None),
+                ("Victory puts the import in place at the next start, after saving your old save as \"backup before import\".".to_string(), false, None),
+            ],
+            Side::Pc(e) => {
+                let d = e.display();
+                vec![
+                    (format!("Next: start the game in {d} and load your save. The saves are already in {d}'s save folder."), true, None),
+                    (format!("{d}'s old saves were backed up first (Show details says where), and the profile and settings there were kept."), false, None),
+                ]
+            }
+        };
+        if !done.2.is_empty() {
+            next.push((format!("Skipped (see details): {}", done.2.join(", ")), true, None));
+        }
+        let what = if self.to == Side::Ps5 { "converted" } else { "moved" };
+        (format!("✓  {} save{} {}", n, if n == 1 { "" } else { "s" }, what), next)
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // with <from> <to> ...: no window, like gta6save.exe; the log goes next to the result
+    if args.len() >= 2 && (Side::parse(&args[0]).is_some() || args[0].ends_with("-to-victory") || args[0].ends_with("-to-ps5")) {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let dest = args.iter().rev().find(|a| !a.starts_with("--")).cloned().unwrap_or_default();
+        let job: Job = Box::new(move |log| cli::run(&args, &cwd, log).map(|(p, n, s, _)| (p, n, s)));
+        std::process::exit(ui::headless("gta6-save-to-anything.log", &dest, job));
+    }
+    let settings = Settings::load("settings-anything.json");
+    let from = Side::parse(&settings.get("from")).unwrap_or(Side::Ps5);
+    let mut to = Side::parse(&settings.get("to")).unwrap_or(Side::Pc(Emu::Victory));
+    if from == to {
+        to = if from == Side::Ps5 { Side::Pc(Emu::Victory) } else { Side::Ps5 };
+    }
+    let opts = opts_from(&settings);
+    let mut app = App { from, to, ps5: String::new(), source: String::new(), out: String::new(), dest: String::new(), opts, settings };
+    app.refill();
+    if let Some(p) = args.first().filter(|p| Path::new(p).exists()) {
+        // a save was dropped onto the .exe: a PS5 save starts PS5 -> (the last emulator)
+        let p = ui::norm(Path::new(p));
+        match victory_to_ps5::zip_kind(Path::new(&p)) {
+            Some("ps5") => {
+                if app.from != Side::Ps5 && app.to != Side::Ps5 {
+                    let to = app.to;
+                    app.set_route(0, side_index(to));
+                }
+                app.ps5 = p;
+            }
+            Some("victory") if app.from != Side::Ps5 => app.source = p,
+            _ => {}
+        }
+    }
+    let _ = ui::run(app);
+}

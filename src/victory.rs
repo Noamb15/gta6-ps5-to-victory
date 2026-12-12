@@ -56,7 +56,10 @@ pub fn build_header_file(f0: &[u8]) -> Vec<u8> {
 }
 
 /// The PC emulators this tool works with. All keep GTA VI's saves in the same Xbox layout
-/// (<data>\7952987A\saves\<user>\<scid>\<Name>~<FNV-1a 64>\v<N>\{0, 1, manifest}) with the same files.
+/// (<data>\7952987A\saves\<user>\<scid>\<Name>~<FNV-1a 64>\v<N>\{0, 1, manifest}) with the same files:
+/// their save code (xgamesave.rs) is the same in every one of them (container folder names, manifest,
+/// file names, and the "highest complete v<N> wins" rule). Only the data folder, the program name and how
+/// saves get in differ. LarpCity also keeps a "blobs" file per version (and reads versions without it).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Emu {
     /// VIctory: imports a zip with F1 > IMPORT SAVE (paths start with "saves/")
@@ -67,76 +70,177 @@ pub enum Emu {
     Vodka,
     /// LarpCity (larpcity/larp): like VODKA (VODKA uses LarpCity's save code), plus a "blobs" file per version
     LarpCity,
+    /// MiniXS (Androtim/MiniXS): LarpCity's code, MiniXS.exe
+    MiniXs,
+    /// larp-amd (iceboerg00/larp-amd): a LarpCity fork for AMD cards
+    LarpAmd,
+    /// victory-bogdy (ByBogdy/victory-bogdy): a Victory fork; its PLAY_AMD launcher keeps its data in
+    /// %LOCALAPPDATA%\VIctoryBogdy\data
+    VictoryBogdy,
+    /// JustCity (JustNowaa/JustCity): a Darner build (DARNER_DATA_DIR)
+    JustCity,
+    /// VIctory-xmem (lobomfz/VIctory-xmem): a Victory fork with Victory's data folder
+    VictoryXmem,
+    /// Darner: Victory's sibling (DARNER_DATA_DIR, %LOCALAPPDATA%\darner\data)
+    Darner,
+    /// Any other build with the same save files: the user picks its data folder, and the saves already in it
+    /// must read with this layout before anything is written
+    Other,
 }
 
 impl Emu {
-    pub fn name(self) -> &'static str {
+    /// Every emulator, in the order they are offered.
+    pub const ALL: [Emu; 11] = [
+        Emu::Victory,
+        Emu::Mandy,
+        Emu::Vodka,
+        Emu::LarpCity,
+        Emu::MiniXs,
+        Emu::LarpAmd,
+        Emu::VictoryBogdy,
+        Emu::JustCity,
+        Emu::VictoryXmem,
+        Emu::Darner,
+        Emu::Other,
+    ];
+
+    /// A short lowercase name for settings and the command line (--from vodka, --to larpcity).
+    pub fn key(self) -> &'static str {
         match self {
-            Emu::Victory => "Victory",
-            Emu::Mandy => "Mandy",
-            Emu::Vodka => "Vodka",
-            Emu::LarpCity => "LarpCity",
+            Emu::Victory => "victory",
+            Emu::Mandy => "mandy",
+            Emu::Vodka => "vodka",
+            Emu::LarpCity => "larpcity",
+            Emu::MiniXs => "minixs",
+            Emu::LarpAmd => "larp-amd",
+            Emu::VictoryBogdy => "victory-bogdy",
+            Emu::JustCity => "justcity",
+            Emu::VictoryXmem => "victory-xmem",
+            Emu::Darner => "darner",
+            Emu::Other => "other",
         }
+    }
+    /// The emulator for a key (also "larp" for LarpCity, "leonida" for Mandy, "bogdy", "xmem").
+    pub fn from_key(k: &str) -> Option<Emu> {
+        let k = k.trim().trim_start_matches('-').to_lowercase();
+        let alias = match k.as_str() {
+            "larp" => Some(Emu::LarpCity),
+            "leonida" => Some(Emu::Mandy),
+            "bogdy" => Some(Emu::VictoryBogdy),
+            "xmem" | "vxmem" => Some(Emu::VictoryXmem),
+            _ => None,
+        };
+        alias.or_else(|| Emu::ALL.into_iter().find(|e| e.key() == k))
     }
     /// The name as people write it (in messages).
     pub fn display(self) -> &'static str {
         match self {
+            Emu::Victory => "Victory",
+            Emu::Mandy => "Mandy",
             Emu::Vodka => "VODKA",
-            e => e.name(),
+            Emu::LarpCity => "LarpCity",
+            Emu::MiniXs => "MiniXS",
+            Emu::LarpAmd => "larp-amd",
+            Emu::VictoryBogdy => "victory-bogdy",
+            Emu::JustCity => "JustCity",
+            Emu::VictoryXmem => "VIctory-xmem",
+            Emu::Darner => "Darner",
+            Emu::Other => "your emulator",
         }
     }
-    /// True for the emulators with no save import: the saves go straight into their save folder.
+    /// False for the two with a save import of their own (Victory's F1 > IMPORT SAVE, Mandy's Saves >
+    /// Restore), which get a zip. All others get the saves straight into their save folder, after a backup.
     pub fn is_direct(self) -> bool {
-        matches!(self, Emu::Vodka | Emu::LarpCity)
+        !matches!(self, Emu::Victory | Emu::Mandy)
     }
-    /// The emulator's program (checked so saves are never written while it runs), for the direct ones.
-    pub fn exe(self) -> &'static str {
+    /// True when the saves written for it carry LarpCity's "blobs" file (the number of blobs, u32 LE).
+    pub fn writes_blobs(self) -> bool {
+        self == Emu::LarpCity
+    }
+    /// The programs that use its data folder (checked so saves are never written while one runs). The builds
+    /// that share a data folder are checked together.
+    pub fn exes(self) -> &'static [&'static str] {
         match self {
-            Emu::Vodka => "vodka.exe",
-            Emu::LarpCity => "larp.exe",
-            _ => "",
+            Emu::Vodka | Emu::LarpCity | Emu::MiniXs | Emu::LarpAmd => &["vodka.exe", "larp.exe", "MiniXS.exe"],
+            Emu::Victory | Emu::VictoryBogdy | Emu::VictoryXmem => &["victory.exe", "victory-amd.exe"],
+            Emu::JustCity | Emu::Darner => &["darner.exe", "darner-3d-rtx-pareto-residency.exe"],
+            Emu::Mandy => &["leonida.exe"],
+            Emu::Other => &[],
         }
     }
     /// Where its data folder usually is, for messages.
     pub fn data_hint(self) -> &'static str {
         match self {
+            Emu::Victory | Emu::VictoryXmem => "usually %LOCALAPPDATA%\\victory\\data",
+            Emu::VictoryBogdy => "usually %LOCALAPPDATA%\\VIctoryBogdy\\data",
+            Emu::Mandy => "usually %LOCALAPPDATA%\\Leonida\\d3d12\\data",
             Emu::Vodka => "usually %APPDATA%\\app.skuza.vodka\\data",
             Emu::LarpCity => "the data folder in your Larp folder, next to series-s.cmd, or %LOCALAPPDATA%\\larp\\data",
-            _ => "",
+            Emu::MiniXs | Emu::LarpAmd => "the data folder next to its .exe, or %LOCALAPPDATA%\\larp\\data",
+            Emu::JustCity | Emu::Darner => "usually %LOCALAPPDATA%\\darner\\data",
+            Emu::Other => "the folder that holds 7952987A",
         }
     }
-    /// The data folders (the ones holding 7952987A) to look in, for the direct emulators.
+    /// The data folders (the ones holding 7952987A) to look in, in order.
     pub fn data_dirs(self) -> Vec<PathBuf> {
         match self {
+            Emu::Victory | Emu::VictoryXmem => victory_data_dirs(),
+            Emu::VictoryBogdy => {
+                let mut v: Vec<PathBuf> = local(&["VIctoryBogdy", "data"]).into_iter().collect();
+                v.extend(victory_data_dirs());
+                v
+            }
+            Emu::Mandy => env_dir("LEONIDA_DATA_DIR").into_iter().chain(local(&["Leonida", "d3d12", "data"])).collect(),
             Emu::Vodka => vodka_data_dirs(),
-            Emu::LarpCity => larp_data_dirs(),
-            _ => Vec::new(),
+            Emu::LarpCity => larp_data_dirs(&["Larp", "LarpCity"]),
+            Emu::MiniXs => larp_data_dirs(&["MiniXS"]),
+            Emu::LarpAmd => larp_data_dirs(&["larp-amd"]),
+            Emu::JustCity | Emu::Darner => {
+                let mut v: Vec<PathBuf> = env_dir("DARNER_DATA_DIR").into_iter().collect();
+                v.extend(env_dir("DARNER_HOME").map(|h| h.join("data")));
+                v.extend(local(&["darner", "data"]));
+                v
+            }
+            Emu::Other => Vec::new(),
         }
     }
     /// The emulator's GTA VI save folder on this PC (…\saves\<user>\<scid>), or None.
     pub fn save_folder(self) -> Option<PathBuf> {
-        match self {
-            Emu::Victory => victory_save_folder(),
-            Emu::Mandy => mandy_save_folder(),
-            Emu::Vodka => vodka_save_folder(),
-            Emu::LarpCity => saves_in(larp_data_dirs()),
-        }
+        saves_in(self.data_dirs())
+    }
+    /// The data folder on this PC that already has GTA VI's title folder (7952987A) in it, or None.
+    pub fn data_folder(self) -> Option<PathBuf> {
+        self.data_dirs().into_iter().find(|d| d.join(TITLE_ID).is_dir())
     }
 }
 
-/// LarpCity's data folders to look in, in order: a set LARP_DATA_DIR, larp.exe's default
-/// %LOCALAPPDATA%\larp\data, then the packaged launchers' "Larp\data" in the usual places people unzip it.
-pub fn larp_data_dirs() -> Vec<PathBuf> {
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let mut out = Vec::new();
-    if let Some(d) = env("LARP_DATA_DIR") {
-        out.push(d);
-    }
-    if let Some(l) = env("LOCALAPPDATA") {
-        out.push(l.join("larp").join("data"));
-    }
+/// A set (non-empty) environment variable as a path.
+fn env_dir(k: &str) -> Option<PathBuf> {
+    std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// %LOCALAPPDATA%\<parts...>
+fn local(parts: &[&str]) -> Option<PathBuf> {
+    env_dir("LOCALAPPDATA").map(|l| parts.iter().fold(l, |p, s| p.join(s)))
+}
+
+/// Victory's data folders, like in Victory itself: a set VICTORY_DATA_DIR, VICTORY_HOME\data, then the
+/// default %LOCALAPPDATA%\victory\data.
+pub fn victory_data_dirs() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = env_dir("VICTORY_DATA_DIR").into_iter().collect();
+    v.extend(env_dir("VICTORY_HOME").map(|h| h.join("data")));
+    v.extend(local(&["victory", "data"]));
+    v
+}
+
+/// The data folders of LarpCity's code (LarpCity, MiniXS, larp-amd), in order: a set LARP_DATA_DIR, the
+/// default %LOCALAPPDATA%\larp\data, then "<folder>\data" for the packaged builds in the usual places people
+/// unzip them (Desktop, Downloads, Documents, Games, C:\Games, the drive roots).
+pub fn larp_data_dirs(folders: &[&str]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = env_dir("LARP_DATA_DIR").into_iter().collect();
+    out.extend(local(&["larp", "data"]));
     let mut places: Vec<PathBuf> = Vec::new();
-    if let Some(u) = env("USERPROFILE") {
+    if let Some(u) = env_dir("USERPROFILE") {
         for sub in ["Desktop", "Downloads", "Documents", "Games"] {
             places.push(u.join(sub));
         }
@@ -145,7 +249,9 @@ pub fn larp_data_dirs() -> Vec<PathBuf> {
         places.push(PathBuf::from(p));
     }
     for p in places {
-        out.push(p.join("Larp").join("data"));
+        for f in folders {
+            out.push(p.join(f).join("data"));
+        }
     }
     out
 }
@@ -160,38 +266,20 @@ fn saves_in(dirs: Vec<PathBuf>) -> Option<PathBuf> {
 /// VODKA's data folders to look in, in order: a set LARP_DATA_DIR, the launcher's
 /// %APPDATA%\app.skuza.vodka\data, then vodka.exe's own default %LOCALAPPDATA%\larp\data.
 pub fn vodka_data_dirs() -> Vec<PathBuf> {
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let mut out = Vec::new();
-    if let Some(d) = env("LARP_DATA_DIR") {
-        out.push(d);
-    }
-    if let Some(a) = env("APPDATA") {
-        out.push(a.join("app.skuza.vodka").join("data"));
-    }
-    if let Some(l) = env("LOCALAPPDATA") {
-        out.push(l.join("larp").join("data"));
-    }
+    let mut out: Vec<PathBuf> = env_dir("LARP_DATA_DIR").into_iter().collect();
+    out.extend(env_dir("APPDATA").map(|a| a.join("app.skuza.vodka").join("data")));
+    out.extend(local(&["larp", "data"]));
     out
 }
 
 /// VODKA's GTA VI save folder on this PC (…\saves\<user>\<scid>), or None.
 pub fn vodka_save_folder() -> Option<PathBuf> {
-    saves_in(vodka_data_dirs())
+    Emu::Vodka.save_folder()
 }
 
-/// Mandy's GTA VI save folder on this PC, or None. A set LEONIDA_DATA_DIR (its "<data>\data") wins over the
-/// default %LOCALAPPDATA%\Leonida\d3d12\data, like in Mandy's runtime.
+/// Mandy's GTA VI save folder on this PC, or None (LEONIDA_DATA_DIR, else %LOCALAPPDATA%\Leonida\d3d12\data).
 pub fn mandy_save_folder() -> Option<PathBuf> {
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let base = if let Some(d) = env("LEONIDA_DATA_DIR") {
-        d
-    } else if let Some(l) = env("LOCALAPPDATA") {
-        l.join("Leonida").join("d3d12").join("data")
-    } else {
-        return None;
-    };
-    let folder = base.join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID);
-    folder.is_dir().then_some(folder)
+    Emu::Mandy.save_folder()
 }
 
 /// The container folder (…\saves\<user>\<scid>) inside a chosen folder: the folder itself, or its saves
@@ -214,21 +302,10 @@ pub fn find_save_folder(dir: &Path) -> Option<PathBuf> {
     .find(|d| d.is_dir() && has_containers(d))
 }
 
-/// Victory's GTA VI save folder on this PC, or None. A set VICTORY_DATA_DIR or VICTORY_HOME wins over
-/// the default %LOCALAPPDATA%\victory, like in Victory itself.
+/// Victory's GTA VI save folder on this PC, or None (VICTORY_DATA_DIR, VICTORY_HOME\data, then
+/// %LOCALAPPDATA%\victory\data, like in Victory itself).
 pub fn victory_save_folder() -> Option<PathBuf> {
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let base = if let Some(d) = env("VICTORY_DATA_DIR") {
-        d
-    } else if let Some(h) = env("VICTORY_HOME") {
-        h.join("data")
-    } else if let Some(l) = env("LOCALAPPDATA") {
-        l.join("victory").join("data")
-    } else {
-        return None;
-    };
-    let folder = base.join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID);
-    folder.is_dir().then_some(folder)
+    Emu::Victory.save_folder()
 }
 
 /// One Victory save container: (folder name, version folder, file name -> bytes).
@@ -292,7 +369,7 @@ pub fn read_victory_profile(log: Log) -> Result<Vec<Container>> {
 
 /// The profile of the emulator the saves go to (see read_victory_profile).
 pub fn read_profile(emu: Emu, log: Log) -> Result<Vec<Container>> {
-    let who = emu.name();
+    let who = emu.display();
     let Some(folder) = emu.save_folder() else {
         log(&format!("No {} saves found on this PC: the game makes a new profile after the import.", who));
         return Ok(Vec::new());

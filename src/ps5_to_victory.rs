@@ -16,8 +16,6 @@ pub const OUT_NAME: &str = "PS5 save for Victory import.zip";
 
 pub const NEXT_STEPS: &str = "Next: make sure this zip is in the Saves folder next to your game (where Victory puts its\nexport zips). In the game press F1 > IMPORT SAVE, pick it, and restart the game.";
 pub const OUT_NAME_MANDY: &str = "PS5 save for Mandy restore.zip";
-pub const NEXT_STEPS_VODKA: &str = "Next: start VODKA and load your save. Your PS5 saves are already in VODKA's save folder.\nVODKA's old saves were backed up first (the zip named above), and your VODKA profile and settings were kept.";
-pub const NEXT_STEPS_LARP: &str = "Next: start the game with LarpCity and load your save. Your PS5 saves are already in LarpCity's save folder.\nLarpCity's old saves were backed up first (the zip named above), and your profile and settings were kept.";
 pub const NEXT_STEPS_MANDY: &str = "Next: close the game. In the Leonida launcher open Saves, press Restore ..., and pick this zip.\nMandy backs up your current saves first. Then start the game and load your save.";
 
 /// The zip name and the next steps for each emulator.
@@ -25,15 +23,19 @@ pub fn out_name(emu: Emu) -> &'static str {
     match emu {
         Emu::Victory => OUT_NAME,
         Emu::Mandy => OUT_NAME_MANDY,
-        Emu::Vodka | Emu::LarpCity => "",
+        _ => "",
     }
 }
-pub fn next_steps(emu: Emu) -> &'static str {
+pub fn next_steps(emu: Emu) -> String {
     match emu {
-        Emu::Victory => NEXT_STEPS,
-        Emu::Mandy => NEXT_STEPS_MANDY,
-        Emu::Vodka => NEXT_STEPS_VODKA,
-        Emu::LarpCity => NEXT_STEPS_LARP,
+        Emu::Victory => NEXT_STEPS.to_string(),
+        Emu::Mandy => NEXT_STEPS_MANDY.to_string(),
+        e => {
+            let d = e.display();
+            format!(
+                "Next: start the game in {d} and load your save. The saves are already in {d}'s save folder.\n{d}'s old saves were backed up first (the zip named above), and the profile and settings there were kept."
+            )
+        }
     }
 }
 
@@ -143,7 +145,7 @@ pub fn read_ps5_saves(path: &Path) -> Result<(BTreeMap<String, Vec<(String, Vec<
 pub fn write_import_zip(out: &Path, slots: &[(String, Vec<u8>)], keep: &[Container], emu: Emu) -> Result<()> {
     let root = match emu {
         Emu::Victory => victory::zip_root(),
-        Emu::Mandy | Emu::Vodka | Emu::LarpCity => format!("{}/{}/", victory::VICTORY_USER, victory::VICTORY_SCID),
+        _ => format!("{}/{}/", victory::VICTORY_USER, victory::VICTORY_SCID),
     };
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     for (slot, ver, data) in keep {
@@ -207,8 +209,13 @@ pub(crate) fn pad(s: &str, w: usize) -> String {
     format!("{:<w$}", s, w = w)
 }
 
+/// The first of these programs that is running, if any.
+pub fn running(exes: &[&str]) -> Option<String> {
+    exes.iter().find(|e| is_running(e)).map(|e| e.to_string())
+}
+
 /// True when a program with this exe name is running (Windows: tasklist).
-fn is_running(exe: &str) -> bool {
+pub fn is_running(exe: &str) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -225,7 +232,7 @@ fn is_running(exe: &str) -> bool {
     false
 }
 
-/// A direct emulator's (VODKA's, LarpCity's) container folder inside `target` (its data folder, the folder
+/// A direct emulator's (VODKA's, LarpCity's, ...) container folder inside `target` (its data folder, the folder
 /// holding it, or any folder above or at the saves), made if it has no saves yet but its title folder is there.
 fn direct_folder(target: &Path, emu: Emu) -> Result<PathBuf> {
     if let Some(f) = victory::find_save_folder(target) {
@@ -249,7 +256,7 @@ fn direct_folder(target: &Path, emu: Emu) -> Result<PathBuf> {
 
 /// A zip of every container in the emulator's save folder (paths from the user folder, like a Mandy backup),
 /// in "save-backups\" next to its data folder. Returns its path, or None when there was nothing to save.
-fn backup_direct(folder: &Path, emu: Emu) -> Result<Option<PathBuf>> {
+fn backup_direct(folder: &Path, emu: Emu, what: &str) -> Result<Option<PathBuf>> {
     let saves = folder
         .parent()
         .and_then(|p| p.parent())
@@ -278,7 +285,8 @@ fn backup_direct(folder: &Path, emu: Emu) -> Result<Option<PathBuf>> {
     let dir = data.parent().unwrap_or(data).join("save-backups");
     std::fs::create_dir_all(&dir)?;
     let stamp = chrono::Local::now().format("%Y-%m-%d %H-%M-%S");
-    let out = free_name(&dir.join(format!("{} saves before PS5 import {}.zip", emu.display(), stamp)));
+    let tag = if emu == Emu::Other { "Emulator" } else { emu.display() };
+    let out = free_name(&dir.join(format!("{} saves before {} import {}.zip", tag, what, stamp)));
     let when = files::zip_now();
     let entries: Vec<(String, bool, zip::CompressionMethod, zip::DateTime, &[u8])> =
         files.iter().map(|(n, d)| (n.clone(), false, zip::CompressionMethod::Deflated, when, d.as_slice())).collect();
@@ -311,7 +319,7 @@ fn install_direct(folder: &Path, slots: &[(String, Vec<u8>)], emu: Emu, log: Log
         std::fs::create_dir_all(&staged)?;
         std::fs::write(staged.join("0"), f0)?;
         std::fs::write(staged.join("1"), build_header_file(f0))?;
-        if emu == Emu::LarpCity {
+        if emu.writes_blobs() {
             std::fs::write(staged.join("blobs"), 2u32.to_le_bytes())?; // blobs "0" and "1"
         }
         std::fs::write(staged.join("manifest"), build_manifest(name))?;
@@ -321,8 +329,8 @@ fn install_direct(folder: &Path, slots: &[(String, Vec<u8>)], emu: Emu, log: Log
     Ok(())
 }
 
-/// The whole conversion. target: where to save (a folder, or a .zip name); emu: Victory, Mandy, VODKA or
-/// LarpCity (for VODKA and LarpCity: their data folder; the saves are put straight into it).
+/// The whole conversion. target: where to save (a folder, or a .zip name); emu: any emulator (for the direct
+/// ones: their data folder; the saves are put straight into it).
 pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome> {
     let p: Params = params::load(log)?;
     log(&format!("Reading PS5 save: {}", ps5_path.to_string_lossy()));
@@ -361,21 +369,62 @@ pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome
         log("\nNote: if a save was skipped but works on your PS5, please open an issue on GitHub.");
     }
     log("");
+    deliver(slots, skipped, target, emu, "PS5", log)
+}
+
+/// The saves already in a direct emulator's folder must read with this tool's layout (folder name = name +
+/// FNV hash, a complete committed version), so nothing is written into a build that keeps them another way.
+/// For "another emulator" there must be at least one, so the layout is known to be the same.
+fn check_layout(folder: &Path, emu: Emu) -> Result<()> {
+    let (mut good, mut bad) = (0, Vec::new());
+    for e in std::fs::read_dir(folder)?.flatten() {
+        let slot = e.file_name().to_string_lossy().to_string();
+        if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) || !slot.contains('~') {
+            continue;
+        }
+        let name = slot.split('~').next().unwrap_or("").to_string();
+        if slot.eq_ignore_ascii_case(&slot_folder(&name)) && victory::read_container(folder, &slot).is_some() {
+            good += 1;
+        } else {
+            bad.push(slot);
+        }
+    }
+    let e = emu.display();
+    if good == 0 && !bad.is_empty() {
+        return Err(Error::user(format!(
+            "The saves in {e}'s folder use a layout this tool does not know ({}).\nStopping so nothing gets broken. Please open an issue on GitHub.",
+            bad.join(", ")
+        )));
+    }
+    if good == 0 && emu == Emu::Other {
+        return Err(Error::user(format!(
+            "There are no saves in that folder yet:\n  {}\n\nStart the game in your emulator and save once, so this tool can check that it keeps its saves\nthe same way, then press Convert again.",
+            folder.to_string_lossy()
+        )));
+    }
+    Ok(())
+}
+
+/// Puts finished saves (name, Xbox save bytes) into the emulator: straight into its save folder for the
+/// direct ones (after a backup, never while it runs), or as Victory's / Mandy's import zip. `what` names
+/// where the saves came from ("PS5", "VODKA", ...), for the backup's name.
+pub fn deliver(slots: Vec<(String, Vec<u8>)>, skipped: Vec<String>, target: &Path, emu: Emu, what: &str, log: Log) -> Result<Outcome> {
+    let extra = if skipped.is_empty() { String::new() } else { format!(", {} skipped: {}", skipped.len(), skipped.join(", ")) };
     if emu.is_direct() {
         let e = emu.display();
-        if is_running(emu.exe()) {
-            return Err(Error::user(format!("{e} is running. Close {e} (and the game) first, then press Convert again.")));
+        if let Some(exe) = running(emu.exes()) {
+            return Err(Error::user(format!("{exe} is running. Close the emulator (and the game) first, then press Convert again.")));
         }
         let folder = direct_folder(target, emu)?;
         log(&format!("{e}'s saves: {}", folder.to_string_lossy()));
-        let backup = backup_direct(&folder, emu)?;
+        check_layout(&folder, emu)?;
+        let backup = backup_direct(&folder, emu, what)?;
         match &backup {
             Some(b) => log(&format!("Backed up {e}'s current saves to:\n  {}", b.to_string_lossy())),
             None => log(&format!("{e} has no saves yet, so there was nothing to back up.")),
         }
         log(&format!("\nPutting the saves into {e}:"));
         install_direct(&folder, &slots, emu, log)?;
-        let extra = if skipped.is_empty() { String::new() } else { format!(", {} skipped: {}", skipped.len(), skipped.join(", ")) };
         log(&format!("\n{} save(s) converted{}.", slots.len(), extra));
         log(&format!("\nDone! Your saves are in {e} now:\n  {}\n", folder.to_string_lossy()));
         if let Some(b) = &backup {
@@ -388,12 +437,11 @@ pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome
     let keep = victory::read_profile(emu, log)?;
     let out = output_path(target, emu)?;
     write_import_zip(&out, &slots, &keep, emu)?;
-    let extra = if skipped.is_empty() { String::new() } else { format!(", {} skipped: {}", skipped.len(), skipped.join(", ")) };
     log(&format!("\n{} save(s) converted{}.", slots.len(), extra));
-    match emu {
-        Emu::Victory => log(&format!("\nDone! Your import file is:\n  {}\n", out.to_string_lossy())),
-        Emu::Mandy => log(&format!("\nDone! Your file for Mandy's Saves > Restore is:\n  {}\n", out.to_string_lossy())),
-        Emu::Vodka | Emu::LarpCity => unreachable!(),
+    if emu == Emu::Mandy {
+        log(&format!("\nDone! Your file for Mandy's Saves > Restore is:\n  {}\n", out.to_string_lossy()));
+    } else {
+        log(&format!("\nDone! Your import file is:\n  {}\n", out.to_string_lossy()));
     }
     Ok(Outcome { zip: out, converted: slots.len(), skipped })
 }
