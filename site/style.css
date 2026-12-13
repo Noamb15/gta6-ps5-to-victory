@@ -111,11 +111,12 @@ footer p { max-width: 85ch; }
   .split, .result, .routes { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
   .routes { gap: 0; }
   section, article { padding-top: 3.2rem; }
-  .hero { padding: 2rem 0 3rem; background-position: right -60px top; background-size: 960px 372px; }   /* the text stands on the sea */
+  .hero { padding: 2rem 0 3rem; background-position: right -60px top; background-size: 960px 372px; }
+  .hero .lead { margin-top: 1.8rem; }   /* the text stands on the sea */
 }
 @media (max-width: 560px) {
   .hero { background-position: right -110px top; background-size: 720px 279px; }
-  .hero .lead { margin-top: 1.5rem; }
+  .hero .lead { margin-top: 2.7rem; }
   .route { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
   .swap { margin: 0 auto -.9rem; transform: rotate(90deg); }
   .top nav { gap: 0 1rem; }
