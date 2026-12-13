@@ -155,7 +155,7 @@
     list.push({ id: "go", h: "Convert!", p: [], html: `${keep}<div id="goslot"></div>` }, ...putIn(f, t, file));
     const same = DATA[f] && DATA[f][0] === DATA[t]?.[0] ? `<p class="only">${name(f)} and ${name(t)} can use the same folder. Start the game in ${name(t)} first: your saves may already be there.</p>` : "";
     $("web").innerHTML = `<p class="safe">Your saves stay on this computer. This page uploads nothing.</p>${same}<ol class="steps big">${list.map(stepHtml).join("")}</ol>
-      <p class="state">${DATA[t] ? "<b>New.</b> This page makes the same save files as the app. Putting them in by hand is new, so keep your safety copy." : plan(f, t).ok} <a href="${plan(f, t).page}.html">Full guide</a></p>`;
+      <p class="state">${DATA[t] ? "<b>Same save files as the app.</b> Every save is checked before you download it." : plan(f, t).ok} <a href="${plan(f, t).page}.html">Full guide</a></p>`;
     go();
   }
   const ready = () => ["in", ...(isPs5(last[1]) ? ["ps5"] : [])].every((id) => chosen[id]?.saves) && !(imports(last[1]) && chosen.keep && !chosen.keep.saves);
