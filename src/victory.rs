@@ -449,7 +449,9 @@ pub type Container = (String, String, BTreeMap<String, Vec<u8>>);
 /// The game is often running while this runs, so Victory may be writing a save right now: an
 /// unfinished newest version is retried for a moment, then the previous complete one is used.
 pub fn read_container(folder: &Path, slot: &str) -> Option<(String, BTreeMap<String, Vec<u8>>)> {
-    read_container_with(folder, slot, 4, std::time::Duration::from_millis(500))
+    // the website reads a copy, which nothing is writing to
+    let tries = if cfg!(target_family = "wasm") { 1 } else { 4 };
+    read_container_with(folder, slot, tries, std::time::Duration::from_millis(500))
 }
 
 pub fn read_container_with(folder: &Path, slot: &str, tries: usize, wait: std::time::Duration) -> Option<(String, BTreeMap<String, Vec<u8>>)> {
@@ -508,7 +510,13 @@ pub fn read_profile(emu: Emu, log: Log) -> Result<Vec<Container>> {
         log(&format!("No {} saves found on this PC: the game makes a new profile after the import.", who));
         return Ok(Vec::new());
     };
-    let mut slots: Vec<String> = std::fs::read_dir(&folder)?
+    read_profile_in(&folder, emu, log)
+}
+
+/// The profile in this save folder (…\saves\<user>\<scid>).
+pub fn read_profile_in(folder: &Path, emu: Emu, log: Log) -> Result<Vec<Container>> {
+    let who = emu.display();
+    let mut slots: Vec<String> = std::fs::read_dir(folder)?
         .flatten()
         .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
         .map(|e| e.file_name().to_string_lossy().to_string())
@@ -523,7 +531,7 @@ pub fn read_profile(emu: Emu, log: Log) -> Result<Vec<Container>> {
         if name.starts_with("SettingsProfileSettings") {
             continue; // Victory keeps the game settings itself
         }
-        let got = if slot == slot_folder(&name) { read_container(&folder, &slot) } else { None };
+        let got = if slot == slot_folder(&name) { read_container(folder, &slot) } else { None };
         match got {
             None => bad.push(slot),
             Some((ver, files)) => {

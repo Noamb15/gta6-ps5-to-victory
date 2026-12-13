@@ -198,10 +198,30 @@ pub fn free_name(path: &Path) -> std::path::PathBuf {
     }
 }
 
+/// A Unix time in local time. In a browser there is no time zone to read, so the page gives the offset from
+/// UTC in minutes as TZ_MINUTES.
+fn local(ts: i64) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    use chrono::{Offset, TimeZone};
+    #[cfg(target_family = "wasm")]
+    let off = {
+        let minutes = std::env::var("TZ_MINUTES").ok().and_then(|m| m.parse::<i32>().ok()).unwrap_or(0);
+        chrono::FixedOffset::east_opt(minutes * 60).unwrap_or(chrono::Utc.fix())
+    };
+    #[cfg(not(target_family = "wasm"))]
+    let off = chrono::Local.timestamp_opt(ts, 0).single()?.offset().fix();
+    off.timestamp_opt(ts, 0).single()
+}
+
+/// "2026-05-30 21:14", local time, or "" for a time that can't be.
+pub fn local_time(ts: u64) -> String {
+    local(ts as i64).map(|t| t.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
+}
+
 /// The current time for zip entries (local time).
 pub fn zip_now() -> zip::DateTime {
     use chrono::{Datelike, Timelike};
-    let t = chrono::Local::now();
+    let now = chrono::Utc::now();
+    let t = local(now.timestamp()).unwrap_or_else(|| now.fixed_offset());
     zip::DateTime::from_date_and_time(t.year() as u16, t.month() as u8, t.day() as u8, t.hour() as u8, t.minute() as u8, t.second() as u8)
         .unwrap_or_default()
 }

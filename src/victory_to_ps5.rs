@@ -457,11 +457,6 @@ pub struct Outcome {
     pub skipped: Vec<String>,
 }
 
-fn when(ts: u64) -> String {
-    use chrono::TimeZone;
-    chrono::Local.timestamp_opt(ts as i64, 0).single().map(|t| t.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
-}
-
 /// The whole conversion. source None = this PC's Victory saves.
 pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, opts: Options, log: Log) -> Result<Outcome> {
     let p = params::load(log)?;
@@ -558,7 +553,7 @@ pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, opts: Opti
         let is_bu = |f: &&str| f.rsplit('/').next().unwrap_or("").starts_with("sdimg_sce_bu_");
         let folder = folders.iter().find(|f| !is_bu(f)).or(folders.first()).copied().unwrap_or("").to_string();
         import.push((slot.clone(), folder, hdr.title.clone()));
-        log(&format!("  {}  {}  {}  OK  (from {})", slot, when(hdr.timestamp), pad(&hdr.title, 32), desc));
+        log(&format!("  {}  {}  {}  OK  (from {})", slot, files::local_time(hdr.timestamp), pad(&hdr.title, 32), desc));
         done += 1;
     }
     if done == 0 {

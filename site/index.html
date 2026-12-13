@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GTA 6 Save to Anything: PS5, Xbox and PC save converter</title>
-<meta name="description" content="Free app that moves your GTA VI story saves between PS5, Xbox (BETA) and 16 PC emulators like Victory, Mandy and VODKA, or from one emulator to another.">
+<meta name="description" content="Move your GTA VI story saves between PS5, Xbox (BETA) and 16 PC emulators like Victory, Mandy and VODKA. Convert them free in your browser or with the Windows app.">
 <link rel="canonical" href="https://noamb15.github.io/gta6-save-to-anything/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="GTA 6 Save to Anything">
 <meta property="og:title" content="GTA 6 Save to Anything: PS5, Xbox and PC save converter">
-<meta property="og:description" content="Free app that moves your GTA VI story saves between PS5, Xbox (BETA) and 16 PC emulators like Victory, Mandy and VODKA, or from one emulator to another.">
+<meta property="og:description" content="Move your GTA VI story saves between PS5, Xbox (BETA) and 16 PC emulators like Victory, Mandy and VODKA. Convert them free in your browser or with the Windows app.">
 <meta property="og:url" content="https://noamb15.github.io/gta6-save-to-anything/">
 <meta property="og:image" content="https://noamb15.github.io/gta6-save-to-anything/img/banner-anything-16.png">
 <meta property="og:image:width" content="1280">
@@ -40,30 +40,34 @@
 <button class="swap" id="swap" type="button" aria-label="Swap the two"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4 4-4-4 4-4"/></svg></button>
 <div><label for="to">I want them on</label><select id="to"><option value="ps5">PS5</option><option value="xbox">Xbox Series X|S (BETA)</option><option value="victory">Victory</option><option value="mandy">Mandy (Leonida launcher)</option><option value="vodka" selected>VODKA</option><option value="larpcity">LarpCity</option><option value="minixs">MiniXS</option><option value="larpamd">larp-amd</option><option value="bogdy">victory-bogdy</option><option value="justcity">JustCity</option><option value="xmem">VIctory-xmem</option><option value="darner">Darner</option><option value="revictory">ReVIctory</option><option value="rdna3">ReVictory-RDNA3</option><option value="kestrel">kestrel-next</option><option value="rx580">victory-rx580</option><option value="leila">Leila</option><option value="revive">ReVive</option><option value="other">Another emulator</option></select></div>
 </div>
-<div class="result">
-<div aria-live="polite"><h2 id="title">PS5 to VODKA</h2>
+<h2 id="title" aria-live="polite">PS5 to VODKA</h2>
+<div class="choice tabs" id="tabs" role="group" aria-label="How do you want to convert?" hidden><button type="button" id="tabweb" aria-pressed="true">Right here</button><button type="button" id="tabapp" aria-pressed="false">With the Windows app</button></div>
+<p class="only" id="only" hidden></p>
+<div id="web" hidden></div>
+<div class="result" id="app">
+<div>
 <ol class="steps" id="steps"><li>Export your PS5 save <b>decrypted</b> with Garlic Save Manager or garlicsaves.com.</li><li>Open the app, pick <b>From</b> and <b>To</b>, choose that zip, close the emulator and press <b>Convert</b>.</li><li>Start the game and load your save. The saves that were there are backed up first.</li></ol>
 <p class="state" id="state"><b>Loaded in the game.</b> Converted saves were loaded in VODKA. <a href="ps5-to-pc.html">Full guide</a></p></div>
-<div class="get"><a class="btn" href="https://github.com/Noamb15/gta6-save-to-anything/releases/latest/download/GTA6-Save-to-Anything.exe">Download for Windows</a><p>Free and open source. One .exe, nothing to install.</p></div>
+<div class="get"><a class="btn" href="https://github.com/Noamb15/gta6-save-to-anything/releases/latest/download/GTA6-Save-to-Anything.exe">Download for Windows</a><p>It finds your saves, backs them up and puts them in for you. Free and open source, nothing to install.</p></div>
 </div></div>
 </div></div>
 
 <section class="wrap"><div class="split">
 <div class="flow"><h2>See what's in a save before you move it</h2>
-<p>The Saves page shows every save with the name and story progress from the game's load menu, when it was saved and its slot.</p>
+<p>The app's Saves page shows every save with the name and story progress from the game's load menu, when it was saved and its slot.</p>
 <p>It opens PS5 saves, emulator saves, save zips and Xbox backups. It only reads them.</p></div>
 <img class="shot" src="img/m3-saves.png" width="1300" height="1188" alt="The app&#x27;s Saves page: GTA VI saves with their names, story progress and dates" loading=lazy>
 </div></section>
 
 <section class="wrap"><h2>Your old saves stay safe</h2>
 <div class="split" style="margin-top:1.2rem;align-items:start">
-<ul class="plain"><li>Your input files are never changed.</li><li>Saves already in an emulator are backed up before anything is written.</li><li>Nothing is written while the emulator is running.</li></ul>
+<ul class="plain"><li>Your input files are never changed.</li><li>The app backs up the saves already in an emulator before it writes anything.</li><li>The app never writes while the emulator is running.</li><li>This page only makes a zip. Your saves never leave your computer.</li></ul>
 <ul class="plain"><li>Every save is decrypted and checked again before it's written. The game data stays the same, byte for byte.</li><li>If the saves in a folder use a layout the app doesn't know, it stops and changes nothing.</li><li>Your profile and settings on the other side stay as they are. Victory's import replaces all its story saves, but zips them first.</li></ul>
 </div></section>
 
 <section class="wrap"><h2>16 emulators, and any other with the same saves</h2>
 <p class="soft" style="margin-top:.8rem;max-width:70ch">They all run the Xbox build of GTA VI and keep the same save files. The app finds each one's save folder by itself.</p>
-<div class="scroll"><table><thead><tr><th>Emulator</th><th>How the saves get in</th><th>Tested</th></tr></thead><tbody><tr><td>Victory</td><td>Zip for F1, then IMPORT SAVE</td><td><span class="yes">Loaded in the game</span></td></tr><tr><td>Mandy (Leonida launcher)</td><td>Zip for Saves, then Restore</td><td><span class="yes">Loaded in the game</span></td></tr><tr><td><a href="https://github.com/skuza-oss/vodka">VODKA</a></td><td>Straight into its save folder</td><td><span class="yes">Loaded in the game</span></td></tr><tr><td><a href="https://github.com/larpcity/larp">LarpCity</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/Androtim/MiniXS">MiniXS</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/iceboerg00/larp-amd">larp-amd</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/ByBogdy/victory-bogdy">victory-bogdy</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/JustNowaa/JustCity">JustCity</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/lobomfz/VIctory-xmem">VIctory-xmem</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td>Darner</td><td>Straight into its save folder</td><td>Checked through JustCity, a Darner build</td></tr><tr><td><a href="https://github.com/ReTerryDavis/ReVIctory">ReVIctory</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/VGLALALA/ReVictory-RDNA3">ReVictory-RDNA3</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/niansi12580/kestrel-next">kestrel-next</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/bymsec/victory-rx580">victory-rx580</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/tshadofr/Leila">Leila</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/VictoryX-dev/Revive">ReVive</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Emulator</th><th>How the app puts saves in</th><th>Tested</th></tr></thead><tbody><tr><td>Victory</td><td>Zip for F1, then IMPORT SAVE</td><td><span class="yes">Loaded in the game</span></td></tr><tr><td>Mandy (Leonida launcher)</td><td>Zip for Saves, then Restore</td><td><span class="yes">Loaded in the game</span></td></tr><tr><td><a href="https://github.com/skuza-oss/vodka">VODKA</a></td><td>Straight into its save folder</td><td><span class="yes">Loaded in the game</span></td></tr><tr><td><a href="https://github.com/larpcity/larp">LarpCity</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/Androtim/MiniXS">MiniXS</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/iceboerg00/larp-amd">larp-amd</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/ByBogdy/victory-bogdy">victory-bogdy</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/JustNowaa/JustCity">JustCity</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/lobomfz/VIctory-xmem">VIctory-xmem</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td>Darner</td><td>Straight into its save folder</td><td>Checked through JustCity, a Darner build</td></tr><tr><td><a href="https://github.com/ReTerryDavis/ReVIctory">ReVIctory</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/VGLALALA/ReVictory-RDNA3">ReVictory-RDNA3</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/niansi12580/kestrel-next">kestrel-next</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/bymsec/victory-rx580">victory-rx580</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/tshadofr/Leila">Leila</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr><tr><td><a href="https://github.com/VictoryX-dev/Revive">ReVive</a></td><td>Straight into its save folder</td><td>Checked against its save code</td></tr></tbody></table></div>
 <p class="soft" style="margin-top:1rem;max-width:70ch">Yours isn't here? Pick <b>Another emulator</b> and choose its <code>data</code> folder. Start the game in it and save once first.</p></section>
 
 <section class="wrap"><h2>Guides</h2>
@@ -73,6 +77,7 @@
 <a href="emulator-to-emulator.html"><strong>Emulator to emulator</strong><span>Switch from one to another and keep your saves.</span></a>
 <a href="xbox.html"><strong>Xbox Series X|S (BETA)</strong><span>What works, what isn't tested yet, and how to undo.</span></a>
 </div></section>
+<script src="pictures.js" defer></script>
 <script src="picker.js" defer></script>
 </main>
 <footer><div class="wrap">

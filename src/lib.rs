@@ -7,6 +7,7 @@
 //! Every converted save is decrypted again and checked against the original before anything is written.
 
 pub mod asav;
+#[cfg(not(target_family = "wasm"))]
 pub mod cli;
 pub mod emu_to_emu;
 pub mod files;
@@ -15,7 +16,11 @@ pub mod params;
 pub mod ps5_to_victory;
 pub mod victory;
 pub mod victory_to_ps5;
+#[cfg(any(feature = "web", target_family = "wasm"))]
+pub mod web;
+#[cfg(not(target_family = "wasm"))]
 pub mod xbox;
+#[cfg(not(target_family = "wasm"))]
 pub mod xbox_fake;
 
 use std::fmt;

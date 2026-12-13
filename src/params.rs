@@ -64,6 +64,13 @@ pub fn load(log: Log) -> Result<Params> {
     parse(&String::from_utf8_lossy(&data))
 }
 
+/// On the website the page puts the file in place before this code runs (see site/convert.js).
+#[cfg(target_family = "wasm")]
+fn download() -> std::result::Result<Vec<u8>, String> {
+    Err("the page could not load it".into())
+}
+
+#[cfg(not(target_family = "wasm"))]
 fn download() -> std::result::Result<Vec<u8>, String> {
     let mut resp = ureq::get(TOOL_URL).call().map_err(|e| e.to_string())?;
     resp.body_mut().read_to_vec().map_err(|e| e.to_string())

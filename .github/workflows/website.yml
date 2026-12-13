@@ -3,7 +3,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/images/**", "assets/anything.*", ".github/workflows/website.yml"]
+    paths: ["site/**", "docs/images/**", "assets/anything.*", "src/**", "Cargo.*", ".github/workflows/website.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target wasm32-wasip1 && rustup default stable   # the converter runs in the browser
       - run: sh site/build.sh _site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

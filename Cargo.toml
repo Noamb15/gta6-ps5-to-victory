@@ -11,16 +11,19 @@ authors = ["Noamb15"]
 aes = "0.9.4"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 ctr = "0.10.1"
-eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "glow", "system_fonts"] }
 flate2 = "1.1.11"
 png = "0.18.1"
-rfd = "0.18.0"
-raw-window-handle = "0.6.2"
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sha2 = "0.11.2"
-ureq = "3.5.2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+
+# the window and the network: not in the website's build (src/web.rs)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "glow", "system_fonts"] }
+rfd = "0.18.0"
+raw-window-handle = "0.6.2"
+ureq = "3.5.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
@@ -28,6 +31,15 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 [[bin]]
 name = "GTA6-Save-to-Anything"
 path = "src/bin/anything_app.rs"
+
+# The converter on the website: site/build.sh builds it with --features web for wasm32-wasip1
+[[bin]]
+name = "gta6save-web"
+path = "src/bin/web.rs"
+required-features = ["web"]
+
+[features]
+web = []
 
 [profile.release]
 opt-level = 3

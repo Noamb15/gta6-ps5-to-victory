@@ -89,8 +89,7 @@ pub struct SaveInfo {
 impl SaveInfo {
     /// "2026-05-30 21:14", local time.
     pub fn saved_at(&self) -> String {
-        use chrono::TimeZone;
-        chrono::Local.timestamp_opt(self.timestamp as i64, 0).single().map(|t| t.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
+        files::local_time(self.timestamp)
     }
 
     /// The title without a leading "(Autosave) " the game adds in its own language.

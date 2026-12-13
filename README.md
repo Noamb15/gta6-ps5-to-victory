@@ -16,7 +16,10 @@ It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsav
 
 ## **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-save-to-anything/releases/latest/download/GTA6-Save-to-Anything.exe)**
 
-It moves saves between the PS5, the Xbox and 16 PC emulators.
+**Don't want to download anything? [Convert in your browser](https://noamb15.github.io/gta6-save-to-anything/).** It works for the PS5 and the 16 PC
+emulators, with picture steps, and your saves stay on your computer. Xbox works only in the app.
+
+The app moves saves between the PS5, the Xbox and 16 PC emulators, and puts them in for you.
 **⚠ The Xbox part is still BETA:** Xbox ➜ PC works with real Xbox saves, but sending saves to a real Xbox is not tested yet.
 Read [the warnings](#xbox-series-xs-beta) before you use it. Everything else works the same if you never pick Xbox.
 
@@ -505,6 +508,9 @@ cargo build --release
 ```
 
 The app appears in `target\release`: `GTA6-Save-to-Anything.exe`, plus `gta6save.exe` (command line).
+
+The converter on the website is the same code ([`src/web.rs`](src/web.rs)), built for the browser. To build the website:
+`rustup target add wasm32-wasip1`, then `sh site/build.sh <output folder>`.
 
 ## Credits
 

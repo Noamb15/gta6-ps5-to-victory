@@ -200,11 +200,6 @@ pub struct Outcome {
     pub skipped: Vec<String>,
 }
 
-fn when(ts: u64) -> String {
-    use chrono::TimeZone;
-    chrono::Local.timestamp_opt(ts as i64, 0).single().map(|t| t.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
-}
-
 pub(crate) fn pad(s: &str, w: usize) -> String {
     format!("{:<w$}", s, w = w)
 }
@@ -294,6 +289,16 @@ fn backup_direct(folder: &Path, emu: Emu, what: &str) -> Result<Option<PathBuf>>
     Ok(Some(out))
 }
 
+/// The files of one version of a story save's container (name, bytes), the manifest last.
+pub fn build_slot_files(name: &str, f0: &[u8], emu: Emu) -> Vec<(&'static str, Vec<u8>)> {
+    let mut v = vec![("0", f0.to_vec()), ("1", build_header_file(f0))];
+    if emu.writes_blobs() {
+        v.push(("blobs", 2u32.to_le_bytes().to_vec())); // blobs "0" and "1"
+    }
+    v.push(("manifest", build_manifest(name)));
+    v
+}
+
 /// Puts the converted saves into the emulator's save folder the way it commits a save itself: a new version
 /// one higher than any there (it loads the highest complete version and removes older ones), written as
 /// "v<N>.new" and made live with one rename. LarpCity also keeps the number of blobs (u32 LE) in a "blobs"
@@ -317,12 +322,9 @@ fn install_direct(folder: &Path, slots: &[(String, Vec<u8>)], emu: Emu, log: Log
             std::fs::remove_dir_all(&staged)?;
         }
         std::fs::create_dir_all(&staged)?;
-        std::fs::write(staged.join("0"), f0)?;
-        std::fs::write(staged.join("1"), build_header_file(f0))?;
-        if emu.writes_blobs() {
-            std::fs::write(staged.join("blobs"), 2u32.to_le_bytes())?; // blobs "0" and "1"
+        for (file, data) in build_slot_files(name, f0, emu) {
+            std::fs::write(staged.join(file), data)?;
         }
-        std::fs::write(staged.join("manifest"), build_manifest(name))?;
         std::fs::rename(&staged, dir.join(format!("v{}", v)))?;
         log(&format!("  {}  -> {}\\v{}", name, slot_folder(name), v));
     }
@@ -354,7 +356,7 @@ pub fn convert_ps5(ps5_path: &Path, log: Log) -> Result<(Vec<(String, Vec<u8>)>,
         for (label, raw) in candidates {
             match asav::convert(&p, raw, 1, 2) {
                 Ok((f0, hdr)) => {
-                    log(&format!("  {}  {}  {}  OK  (from {})", name, when(hdr.timestamp), pad(&hdr.title, 32), label));
+                    log(&format!("  {}  {}  {}  OK  (from {})", name, files::local_time(hdr.timestamp), pad(&hdr.title, 32), label));
                     slots.push((name.clone(), f0));
                     done = true;
                     break;
