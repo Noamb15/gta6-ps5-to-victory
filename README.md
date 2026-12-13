@@ -2,7 +2,7 @@
 
 # GTA 6 Save to Anything: PS5 ⇄ Xbox ⇄ PC emulators, and emulator ⇄ emulator
 
-Move your **GTA VI story saves** anywhere, with **one app**:
+Move your **GTA VI story saves** anywhere, with **one app**. Website with step-by-step guides: **[noamb15.github.io/gta6-ps5-to-victory](https://noamb15.github.io/gta6-ps5-to-victory/)**
 
 - **PS5 ➜ PC:** play your PS5 progress in Victory, Mandy, VODKA, LarpCity, MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem,
   Darner, ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580, Leila or ReVive.
@@ -544,7 +544,7 @@ This was only possible thanks to:
 
 Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft / Xbox, or the developers of any emulator listed here.
 Xbox, Xbox Series X|S and Xbox Live are trademarks of Microsoft. The Xbox support is **BETA**: it uses Xbox Live in a way Microsoft
-doesn't officially support, it isn't tested with real GTA VI Xbox saves yet, and you use it at your own risk.
+doesn't officially support, sending saves to a real Xbox isn't tested yet, and you use it at your own risk.
 This repo contains **no game files, no saves, and no keys**. Only use it with saves you own. Keep backups.
 
 ## License

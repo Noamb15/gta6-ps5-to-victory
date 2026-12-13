@@ -8,3 +8,4 @@
 .gitignore export-ignore
 *.ico binary
 *.rgba binary
+*.sh text eol=lf

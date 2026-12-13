@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTA 6 Xbox Series X|S saves to PC, and back (BETA)</title>
+<meta name="description" content="Download your GTA VI saves from the Xbox cloud to a PC emulator, without dev mode or a USB stick. BETA: sending saves to a real Xbox is not tested yet.">
+<link rel="canonical" href="https://noamb15.github.io/gta6-ps5-to-victory/xbox.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GTA 6 Save to Anything">
+<meta property="og:title" content="GTA 6 Xbox Series X|S saves to PC, and back (BETA)">
+<meta property="og:description" content="Download your GTA VI saves from the Xbox cloud to a PC emulator, without dev mode or a USB stick. BETA: sending saves to a real Xbox is not tested yet.">
+<meta property="og:url" content="https://noamb15.github.io/gta6-ps5-to-victory/xbox.html">
+<meta property="og:image" content="https://noamb15.github.io/gta6-ps5-to-victory/img/banner-anything-16.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="GTA 6 Save to Anything: PS5, Xbox (beta) and 16 PC emulators">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@BusiNoam">
+<meta name="theme-color" content="#12041f">
+<link rel="icon" href="img/anything.svg" type="image/svg+xml">
+<link rel="icon" href="img/anything.ico" sizes="any">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="./"><img src="img/anything.svg" width="36" height="36" alt="">Save to Anything</a>
+<nav aria-label="Pages"><a href="ps5-to-pc.html">PS5 to PC</a><a href="pc-to-ps5.html">PC to PS5</a><a href="emulator-to-emulator.html">Emulator to emulator</a><a href="xbox.html" aria-current=page>Xbox (BETA)</a><a href="faq.html">FAQ</a><a href="https://github.com/Noamb15/gta6-ps5-to-victory">GitHub</a></nav>
+</div></header>
+<main id="main">
+<article class="wrap"><div class="guide"><h1>Xbox Series X|S saves (BETA)</h1><p class="intro">Your Xbox keeps its GTA VI saves in the Xbox cloud. The app moves them through that cloud, with no USB stick and no dev mode.</p><div class="warnbox"><strong>Xbox support is BETA. Sending saves to a real Xbox is not tested yet.</strong>
+Use it at your own risk. Sending replaces saves on your Xbox, and if something goes wrong your Xbox may not load them. The app backs up all your Xbox cloud saves first: keep that zip, it's how you undo. It uses Xbox Live in a way Microsoft doesn't officially support, so it may stop working at any time.</div><h2>What is tested</h2><div class="scroll"><table><thead><tr><th>Direction</th><th>State</th></tr></thead><tbody>
+<tr><td>Xbox to PC</td><td><span class="yes">Works.</span> 10 real saves from an Xbox Series S were moved to VODKA, and one was played. One tester so far.</td></tr>
+<tr><td>Xbox to PS5</td><td>The files convert correctly. Nobody has loaded one on a PS5 yet.</td></tr>
+<tr><td>PC or PS5 to Xbox</td><td>Only tested against a stand-in for the Xbox cloud, not on a real Xbox.</td></tr></tbody></table></div>
+<p style="margin-top:1rem">Start with Xbox to PC. It only reads your cloud saves and never changes anything on your Xbox.</p>
+<h2>What you need</h2><p>The <a href="https://apps.microsoft.com/detail/9mv0b5hzvk9z">Xbox app</a> on this PC, signed in with the account you play GTA VI on. The app never sees your password, and only touches GTA VI's saves.</p>
+<h2>Xbox to PC or PS5</h2><ol class="steps"><li>On your Xbox, save in GTA VI, quit the game and wait a minute so the save reaches the cloud.</li><li>In the app pick <b>From: Xbox Series X|S</b> and <b>To:</b> your emulator or the PS5.</li><li>Press <b>Convert</b>. You also get a backup zip of all your Xbox cloud saves.</li></ol><h2>PC or PS5 to Xbox</h2><ol class="steps"><li>On your Xbox, quit GTA VI. It needs a save in each slot you bring over, because the app only replaces slots.</li><li>In the app pick <b>From:</b> your emulator or the PS5, and <b>To: Xbox Series X|S</b>.</li><li>Press <b>Send to Xbox</b>, read the question and click <b>Yes</b>. All your cloud saves are backed up before anything changes.</li><li>Start GTA VI on your Xbox and load your save.</li></ol><img class="shot" src="img/anything-xbox-beta-warning.png" width="1300" height="950" alt="The BETA warning the app shows when Xbox is picked" loading=lazy><h2>Undo it</h2><ol class="steps"><li>Pick <b>From: Another emulator</b>, press <b>Zip…</b> and choose the backup zip.</li><li>Pick <b>To: Xbox Series X|S</b> and press <b>Send to Xbox</b>.</li></ol><h2>Tell me how it went</h2><p>If you try it, please <a href="https://github.com/Noamb15/gta6-ps5-to-victory/issues/new/choose">open an issue</a>: Xbox Series X or S, which direction, and whether the save loaded.</p><p><a class="btn" href="https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe">Download for Windows</a></p></div></article>
+</main>
+<footer><div class="wrap">
+<div class="links"><a href="https://github.com/Noamb15/gta6-ps5-to-victory">Source code</a><a href="https://github.com/Noamb15/gta6-ps5-to-victory/releases">All downloads</a><a href="https://github.com/Noamb15/gta6-ps5-to-victory/issues/new/choose">Report a problem</a><a href="https://x.com/BusiNoam">@BusiNoam on X</a><a href="https://ko-fi.com/noamb15">Ko-fi</a></div>
+<p>Made by Noamb15. The app's design and its Saves page are by <a href="https://github.com/PonyTrap420">PonyTrap420</a>. <a href="https://github.com/Noamb15/gta6-ps5-to-victory#credits">Everyone who made this possible</a>.</p>
+<p>Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft / Xbox or any emulator's developers. Xbox, Xbox Series X|S and Xbox Live are trademarks of Microsoft. Contains no game files, saves or keys. Only use it with saves you own, and keep backups.</p>
+</div></footer>
+</body>
+</html>
