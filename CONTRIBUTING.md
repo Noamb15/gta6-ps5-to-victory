@@ -4,7 +4,7 @@ Thanks for wanting to help! Bug reports, tested saves and code are all welcome.
 
 ## Reporting a problem
 
-Open an [issue](https://github.com/Noamb15/gta6-ps5-to-victory/issues/new/choose) and pick **Save problem**. Please include:
+Open an [issue](https://github.com/Noamb15/gta6-save-to-anything/issues/new/choose) and pick **Save problem**. Please include:
 
 - which app you used (**PS5-save-to-Victory**, **Victory-save-to-PS5**, or **gta6save**) and its version
 - the full text from **Show details** in the app (or the command line output)

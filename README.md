@@ -2,7 +2,7 @@
 
 # GTA 6 Save to Anything: PS5 ⇄ Xbox ⇄ PC emulators, and emulator ⇄ emulator
 
-Move your **GTA VI story saves** anywhere, with **one app**. Website with step-by-step guides: **[noamb15.github.io/gta6-ps5-to-victory](https://noamb15.github.io/gta6-ps5-to-victory/)**
+Move your **GTA VI story saves** anywhere, with **one app**. Website with step-by-step guides: **[noamb15.github.io/gta6-save-to-anything](https://noamb15.github.io/gta6-save-to-anything/)**
 
 - **PS5 ➜ PC:** play your PS5 progress in Victory, Mandy, VODKA, LarpCity, MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem,
   Darner, ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580, Leila or ReVive.
@@ -14,7 +14,7 @@ Move your **GTA VI story saves** anywhere, with **one app**. Website with step-b
 All these PC emulators run the Xbox Series build of GTA VI and keep the **same save files**, so your saves move between any of them.
 It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
 
-## **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe)**
+## **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-save-to-anything/releases/latest/download/GTA6-Save-to-Anything.exe)**
 
 It moves saves between the PS5, the Xbox and 16 PC emulators.
 **⚠ The Xbox part is still BETA:** Xbox ➜ PC works with real Xbox saves, but sending saves to a real Xbox is not tested yet.
@@ -101,7 +101,7 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
 
 ## How to use it
 
-**[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe)** and open it.
+**[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-save-to-anything/releases/latest/download/GTA6-Save-to-Anything.exe)** and open it.
 
 **1. Pick From and To.** **From** is where your saves are now, **To** is where you want them (the PS5, the Xbox or an emulator).
    The **⇄** button swaps the two.
@@ -202,9 +202,9 @@ settings of the emulator you put them into stay as they are.
 > - **Unofficial:** it uses Xbox Live the way the console does, which Microsoft doesn't officially support. It may stop
 >   working at any time if Microsoft changes something.
 > - **Downloading (Xbox ➜ PC or PS5) only reads** your cloud saves and never changes anything on your Xbox, so it's the safe way to try it first.
-> - Prefer an app without any Xbox part? **[v3.1.0](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.1.0)** is the last one (15 emulators, the old design, and it puts JustCity saves in the wrong folder).
+> - Prefer an app without any Xbox part? **[v3.1.0](https://github.com/Noamb15/gta6-save-to-anything/releases/tag/v3.1.0)** is the last one (15 emulators, the old design, and it puts JustCity saves in the wrong folder).
 >
-> **If you try it, please tell me in an [issue](https://github.com/Noamb15/gta6-ps5-to-victory/issues) how it went** (Xbox Series X or S, which direction, did it load).
+> **If you try it, please tell me in an [issue](https://github.com/Noamb15/gta6-save-to-anything/issues) how it went** (Xbox Series X or S, which direction, did it load).
 
 An Xbox keeps your GTA VI saves **in the Xbox cloud**, and in the **same files** as the PC emulators (they all run the Xbox build).
 So the app moves saves between your Xbox and everything else through that cloud. No USB stick and no dev mode needed.
@@ -408,7 +408,7 @@ for **your PS5 account ID**, so you don't need a jailbroken PS5.
 
 ## Command line (optional)
 
-`gta6save.exe` (on the [Releases](https://github.com/Noamb15/gta6-ps5-to-victory/releases) page) does the same in a console window.
+`gta6save.exe` (on the [Releases](https://github.com/Noamb15/gta6-save-to-anything/releases) page) does the same in a console window.
 **Double-click it** and it asks you step by step (pick From and To from a list, drag your files into the window), then waits for Enter
 so you can read the result. Or give it everything at once:
 

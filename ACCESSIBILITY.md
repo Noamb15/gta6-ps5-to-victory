@@ -19,5 +19,5 @@ The goal is that anyone can move their GTA VI save, even without knowing anythin
 
 ## Tell us about problems
 
-If something is hard to use for you, please open an [issue](https://github.com/Noamb15/gta6-ps5-to-victory/issues/new/choose)
+If something is hard to use for you, please open an [issue](https://github.com/Noamb15/gta6-save-to-anything/issues/new/choose)
 and pick **Idea or improvement**. Say what you tried, what got in the way, and what would help.

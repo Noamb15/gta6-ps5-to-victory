@@ -21,7 +21,7 @@ use std::sync::mpsc;
 use std::sync::Arc;
 
 pub const X_URL: &str = "https://x.com/BusiNoam";
-pub const REPO_URL: &str = "https://github.com/Noamb15/gta6-ps5-to-victory";
+pub const REPO_URL: &str = "https://github.com/Noamb15/gta6-save-to-anything";
 pub const KOFI_URL: &str = "https://ko-fi.com/noamb15";
 
 /// Opens a web page in the default browser (the standard Windows way, with a fallback).
@@ -927,7 +927,7 @@ impl<C: Converter> Shell<C> {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     let links = [
                         (icon::LINK, "Made by Noamb15  ·  @BusiNoam on X", X_URL, "Open @BusiNoam on X"),
-                        (icon::CODE, "GitHub: Noamb15/gta6-ps5-to-victory", REPO_URL, "Open this project on GitHub"),
+                        (icon::CODE, "GitHub: Noamb15/gta6-save-to-anything", REPO_URL, "Open this project on GitHub"),
                         (icon::HEART, "Support me on Ko-fi", KOFI_URL, "Support Noamb15 on Ko-fi"),
                     ];
                     for (ic, label, url, tip) in links {

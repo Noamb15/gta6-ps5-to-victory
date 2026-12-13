@@ -155,7 +155,7 @@ fn how_to(o: Options, top: &str, import: &[(String, String, String, String)]) ->
     line(&mut t, "  sdimg_sce_bu_...                       the PS5's backup copies. They point at the same slots as the saves above.");
     line(&mut t, "  any slot Victory has no save for.");
     line(&mut t, "");
-    line(&mut t, "Made with https://github.com/Noamb15/gta6-ps5-to-victory");
+    line(&mut t, "Made with https://github.com/Noamb15/gta6-save-to-anything");
     t
 }
 

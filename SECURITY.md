@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the [latest release](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest) gets fixes.
+Only the [latest release](https://github.com/Noamb15/gta6-save-to-anything/releases/latest) gets fixes.
 Please update before you report a problem.
 
 ## What the apps do
@@ -18,7 +18,7 @@ Please update before you report a problem.
 
 If you find a security problem (for example a way a crafted save or zip could harm someone's PC), **please don't post the details in a public issue**.
 
-- Use GitHub's **[Report a vulnerability](https://github.com/Noamb15/gta6-ps5-to-victory/security/advisories/new)** form, if it's available, or
+- Use GitHub's **[Report a vulnerability](https://github.com/Noamb15/gta6-save-to-anything/security/advisories/new)** form, if it's available, or
 - send a direct message to [@BusiNoam on X](https://x.com/BusiNoam) and say you found a security problem.
 
 You'll get an answer as soon as possible. Once it's fixed, you'll be credited in the release notes if you want.

@@ -118,7 +118,7 @@ fn pick_side(question: &str, not: Option<Side>) -> Option<Side> {
 
 fn interactive() -> i32 {
     println!("GTA VI Save to Anything (PS5 <-> Xbox <-> PC emulators, and emulator <-> emulator)");
-    println!("Made by Noamb15 (@BusiNoam on X)  -  https://github.com/Noamb15/gta6-ps5-to-victory\n");
+    println!("Made by Noamb15 (@BusiNoam on X)  -  https://github.com/Noamb15/gta6-save-to-anything\n");
     println!("Tip: GTA6-Save-to-Anything.exe does the same with buttons.\n");
     let Some(from) = pick_side("Where are your saves now?", None) else { return 2 };
     println!();

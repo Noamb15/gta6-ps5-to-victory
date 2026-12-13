@@ -1,4 +1,4 @@
-# Publishes site/ to https://noamb15.github.io/gta6-ps5-to-victory/
+# Publishes site/ to https://noamb15.github.io/gta6-save-to-anything/
 name: Website
 on:
   push:
