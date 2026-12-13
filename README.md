@@ -197,7 +197,7 @@ settings of the emulator you put them into stay as they are.
 > [!WARNING]
 > **BETA: experimental. Sending saves TO an Xbox is NOT tested on a real Xbox yet. Use it at your own risk.**
 >
-> - **Works: Xbox ➜ PC.** 10 real story saves from an Xbox Series S were downloaded from the Xbox cloud and moved to VODKA.
+> - **Works: Xbox ➜ PC, for Xbox Series X and Series S** (both use the same Xbox cloud saves). 10 real story saves from an Xbox Series S were downloaded from the Xbox cloud and moved to VODKA.
 >   GTA VI lists all 10, and a save was loaded and played. That is one tester so far; the other emulators use the same files.
 > - **Not tested on a real console yet:** PC or PS5 ➜ Xbox (only against a stand-in for the Xbox cloud that follows the same
 >   rules), and Xbox ➜ PS5 (the files convert correctly, but nobody has loaded one on a PS5 yet).
