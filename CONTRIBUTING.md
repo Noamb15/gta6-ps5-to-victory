@@ -31,7 +31,7 @@ Before you open a pull request:
 1. Keep changes small and focused, one fix or feature per pull request.
 2. Test with real saves: convert both ways, and check that the saves still load in the game if you can.
 3. Run `cargo build --release` with no warnings.
-4. Never add game files, keys, `gta6_save_tool.py`, or anyone's saves to the repo.
+4. Never add game files, code from `gta6_save_tool.py` (it has no license), or anyone's saves to the repo.
 5. Write the README in simple English: short sentences that people new to save tools can follow.
 
 By contributing, you agree that your code is released under the [MIT License](LICENSE).

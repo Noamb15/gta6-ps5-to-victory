@@ -9,8 +9,7 @@ Please update before you report a problem.
 
 - They read your save files and write new zips. They don't upload your saves anywhere, with one exception you have to start yourself:
   if you pick **Xbox (BETA)** as the target, your saves go to your own Xbox cloud, after a backup and a Yes/No question.
-- The first time they run, they download `gta6_save_tool.py` (the save keys) from a fixed commit of
-  [alfizari/GTA-6-Save-decrypt](https://github.com/alfizari/GTA-6-Save-decrypt) and check its SHA-256 before using it.
+- They download nothing. Everything is inside the `.exe`, so PS5 and PC saves convert without internet. Only Xbox (BETA) goes online.
 - The `.exe` files on the Releases page are built from this repo. Each release lists their SHA-256, so you can check your download.
   The apps aren't code-signed, which is why Windows shows "Windows protected your PC".
 

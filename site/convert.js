@@ -1,7 +1,6 @@
 // The converter: runs the app's own code (convert.wasm, built from src/web.rs) on files in this browser's memory.
 // The page starts it as a worker, so the page stays responsive. No save ever leaves this computer: the only two
 // downloads are convert.wasm (from this site) and the key file below (from GitHub, checked by its SHA-256 in the code).
-const KEY_FILE = "https://raw.githubusercontent.com/alfizari/GTA-6-Save-decrypt/ea3b8f4b83cd50c49c253016258994c5e912d7a9/gta6_save_tool.py";
 
 // Just enough of WASI preview 1 for Rust's std::fs, over a tree of Maps. files: {"/in/a.zip": Uint8Array}.
 // Returns { code, log, err, files } with what's in /out afterwards.
@@ -165,7 +164,7 @@ async function run(module, args, files, env) {
 }
 
 if (typeof importScripts === "function") {
-  let module, key;
+  let module;
   const get = async (url, what) => {
     try {
       const r = await fetch(url);
@@ -176,12 +175,7 @@ if (typeof importScripts === "function") {
   onmessage = async ({ data: { id, args, files } }) => {
     try {
       module ??= await WebAssembly.compile(await get("convert.wasm", "the converter"));
-      const all = { ...files };
-      if (args[0] === "convert") {
-        key ??= new Uint8Array(await get(KEY_FILE, "the key file from GitHub"));
-        all["/data/gta6-ps5-to-victory/gta6_save_tool.py"] = key;
-      }
-      const r = await run(module, args, all, { LOCALAPPDATA: "/data", TZ_MINUTES: -new Date().getTimezoneOffset() });
+      const r = await run(module, args, files, { LOCALAPPDATA: "/data", TZ_MINUTES: -new Date().getTimezoneOffset() });
       if (!r.files["result.json"]) throw new Error(`The converter stopped (${(r.err || r.code).toString().trim().slice(0, 300)}). Please report it on GitHub.`);
       const result = JSON.parse(new TextDecoder().decode(r.files["result.json"]));
       if (result.file) result.zip = new Blob([r.files[result.file]], { type: "application/zip" });

@@ -6,7 +6,7 @@
     larpamd: ["larp-amd"], bogdy: ["victory-bogdy"], justcity: ["JustCity"], xmem: ["VIctory-xmem"], darner: ["Darner"], revictory: ["ReVIctory"],
     rdna3: ["ReVictory-RDNA3"], kestrel: ["kestrel-next"], rx580: ["victory-rx580"], leila: ["Leila"], revive: ["ReVive"], other: ["another emulator"],
   };
-  const PLAYED = ["victory", "mandy", "vodka"];
+  const PLAYED = ["victory", "mandy", "vodka", "justcity"];
   const $ = (id) => document.getElementById(id);
   const from = $("from"), to = $("to");
   const name = (k) => k === "ps5" ? "PS5" : k === "xbox" ? "Xbox" : EMU[k][0];

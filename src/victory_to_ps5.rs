@@ -459,7 +459,6 @@ pub struct Outcome {
 
 /// The whole conversion. source None = this PC's Victory saves.
 pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, opts: Options, log: Log) -> Result<Outcome> {
-    let p = params::load(log)?;
     let xbox = read_victory_saves(source, log)?;
     log(&format!("  found {} story save(s)\n", xbox.len()));
 
@@ -499,7 +498,7 @@ pub fn run(ps5_template: &Path, source: Option<&Path>, target: &Path, opts: Opti
             skipped.push(slot.clone());
             continue;
         };
-        let (f, hdr) = match asav::convert(&p, raw, 2, 1) {
+        let (f, hdr) = match asav::convert(&params::SAVE, raw, 2, 1) {
             Ok(x) => x,
             Err(e) => {
                 log(&format!("  {}  SKIPPED: {}", slot, e));

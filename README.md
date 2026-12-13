@@ -65,7 +65,7 @@ The window's design and the Saves page were made by [PonyTrap420](https://github
 | **[MiniXS](https://github.com/Androtim/MiniXS)** | straight into its save folder | `%LOCALAPPDATA%\larp\data` (or a `data` folder next to it) | ✔ checked against its save code |
 | **[larp-amd](https://github.com/iceboerg00/larp-amd)** | straight into its save folder | the `data` folder next to its `.exe`, or `%LOCALAPPDATA%\larp\data` | ✔ checked against its save code |
 | **[victory-bogdy](https://github.com/ByBogdy/victory-bogdy)** | straight into its save folder | `%LOCALAPPDATA%\VIctoryBogdy\data` (its `PLAY_AMD.cmd`), or `%LOCALAPPDATA%\victory\data` | ✔ checked against its save code |
-| **[JustCity](https://github.com/JustNowaa/JustCity)** | straight into its save folder | `%LOCALAPPDATA%\JustCity\data` | ✔ checked against its save code |
+| **[JustCity](https://github.com/JustNowaa/JustCity)** | straight into its save folder | `%LOCALAPPDATA%\JustCity\data` | ✅ loaded in the game |
 | **[VIctory-xmem](https://github.com/lobomfz/VIctory-xmem)** | straight into its save folder | `%LOCALAPPDATA%\victory\data` | ✔ checked against its save code |
 | **Darner** | straight into its save folder | `%LOCALAPPDATA%\darner\data` | ✔ checked through JustCity (a Darner build) |
 | **[ReVIctory](https://github.com/ReTerryDavis/ReVIctory)** | straight into its save folder | `%LOCALAPPDATA%\revictory\data` (its default profile) | ✔ checked against its save code |
@@ -100,7 +100,6 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
    signed in with the account you play GTA VI on (see [Xbox Series X|S (BETA)](#xbox-series-xs-beta)).
 2. For anything with a PS5: **your PS5 save, decrypted** with **Garlic Save Manager** (the `PPSA38500_saves_dec.zip` it gives you),
    or with [garlicsaves.com](https://garlicsaves.com/decrypt). No need to unzip it. See [Get your decrypted PS5 save](#get-your-decrypted-ps5-save).
-3. Internet access the first time you run it (see [Credits](#credits)).
 
 ## How to use it
 
@@ -126,6 +125,8 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
 **3. Close the game and the emulator** you're putting the saves into, then press **Convert**. It tells you what to do next.
 
 ![PS5 to VODKA, done](docs/images/anything-ps5-to-vodka-done.png)
+
+> **No internet needed.** The `.exe` is all you need: PS5 and PC saves convert offline. Only Xbox (BETA) goes online.
 
 > **Tip:** you can also drop your PS5 zip on the window, or on `GTA6-Save-to-Anything.exe`.
 
@@ -494,7 +495,7 @@ Everything is written in **Rust**:
 | [`src/xbox_fake.rs`](src/xbox_fake.rs) | a stand-in for the Xbox cloud, used only by the tests |
 | [`src/victory.rs`](src/victory.rs) | the emulators: where each keeps its saves, the save layout and slot files |
 | [`src/cli.rs`](src/cli.rs) | the command line |
-| [`src/params.rs`](src/params.rs) | downloads and checks alfizari's file, and reads the key values from it |
+| [`src/params.rs`](src/params.rs) | the key values for the save crypto, found by alfizari |
 | [`src/files.rs`](src/files.rs) | reading zips (also zips inside zips) and folders, writing zips |
 | [`src/gui/ui.rs`](src/gui/ui.rs) | the app window ([egui](https://github.com/emilk/egui)) |
 | [`src/bin/`](src/bin) | the app and the `gta6save` command-line tool |
@@ -517,7 +518,7 @@ The converter on the website is the same code ([`src/web.rs`](src/web.rs)), buil
 This was only possible thanks to:
 
 - **[alfizari](https://github.com/alfizari)**: [GTA-6-Save-decrypt](https://github.com/alfizari/GTA-6-Save-decrypt), which figured out the GTA VI save encryption (AES key, integrity trailer, header checksum).
-  This tool uses their `gta6_save_tool.py` for the crypto. It is **not copied into this repo**: it is downloaded on first run from [one fixed commit](https://github.com/alfizari/GTA-6-Save-decrypt/blob/ea3b8f4b83cd50c49c253016258994c5e912d7a9/gta6_save_tool.py) and checked against a SHA-256 hash, so a changed file is never run.
+  The save crypto here is a port of how their tool works, and the key values in [`src/params.rs`](src/params.rs) are the ones they found.
 - **[earthonion](https://github.com/earthonion)**: checksum fixes, credited in GTA-6-Save-decrypt.
 - **[LilBigJP](https://github.com/LilBigJP)**: [ztrx-ps5-save-import](https://github.com/LilBigJP/ztrx-ps5-save-import), the first PS5-to-Xbox importer. It documented the Xbox slot layout (`1` save header and `manifest`).
 - **[trustno1-coder](https://github.com/trustno1-coder)**: [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA), the VIctory build this was made and tested with,
@@ -543,7 +544,7 @@ This was only possible thanks to:
   code is copied.
 - **Microsoft's Xbox app** for Windows: its sign-in signs the Xbox requests, so this tool never sees your password.
 - **[PortWatch](https://portwatch-vi.xyz/)**: its ranking of the PC builds picked which emulators this supports.
-- **[egui / eframe](https://github.com/emilk/egui)** (app window), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `ureq`, `flate2` and `chrono`, all MIT / Apache-2.0.
+- **[egui / eframe](https://github.com/emilk/egui)** (app window), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `flate2` and `chrono`, all MIT / Apache-2.0.
 - Built by [Noamb15](https://github.com/Noamb15) with help from Claude (Anthropic).
 
 ## Disclaimer
@@ -551,11 +552,11 @@ This was only possible thanks to:
 Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft / Xbox, or the developers of any emulator listed here.
 Xbox, Xbox Series X|S and Xbox Live are trademarks of Microsoft. The Xbox support is **BETA**: it uses Xbox Live in a way Microsoft
 doesn't officially support, sending saves to a real Xbox isn't tested yet, and you use it at your own risk.
-This repo contains **no game files, no saves, and no keys**. Only use it with saves you own. Keep backups.
+This repo contains **no game files and no saves**. Only use it with saves you own. Keep backups.
 
 ## License
 
-The code in this repo is [MIT licensed](LICENSE). `gta6_save_tool.py` belongs to its author (alfizari) and is not part of this repo.
+The code in this repo is [MIT licensed](LICENSE). The GTA VI save format was worked out by alfizari (see [Credits](#credits)).
 The app shows **"Made by Noamb15"** at the bottom; clicking it opens [@BusiNoam on X](https://x.com/BusiNoam).
 Next to it are links to this repo and to [Ko-fi](https://ko-fi.com/noamb15). If this tool helped you, you can support it there:
 

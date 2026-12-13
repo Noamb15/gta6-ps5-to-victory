@@ -1,5 +1,5 @@
 //! The ASAV save container: header, checksum, integrity trailer, decryption and the checks.
-//! A line-for-line port of alfizari's gta6_save_tool.py logic (the key values come from that file).
+//! A line-for-line port of alfizari's gta6_save_tool.py logic (the key values are in params.rs).
 
 use crate::params::Params;
 use crate::{Error, Result};

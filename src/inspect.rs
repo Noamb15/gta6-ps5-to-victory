@@ -14,7 +14,7 @@
 //!   - saved at:   the header's timestamp (0x20, Unix seconds)
 
 use crate::asav::{self, Header, HDR};
-use crate::params::{self, Params};
+use crate::params;
 use crate::{files, ps5_to_victory, victory_to_ps5, Error, Result};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -153,23 +153,12 @@ fn version_of(name: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// Reads every story save at `path` (nothing is written). `params` is None to skip decryption; else the
-/// crypto values are loaded (downloaded once, like for a conversion) and each save is checked.
+/// Reads every story save at `path` (nothing is written). `decrypt`: also decrypt and
+/// check each save.
 pub fn inspect(path: &Path, decrypt: bool) -> Result<Inspection> {
     let all = files::iter_files(path)?;
     let mut notes = Vec::new();
-    let params: Option<Params> = if decrypt {
-        let mut quiet = |_: &str| {};
-        match params::load(&mut quiet) {
-            Ok(p) => Some(p),
-            Err(e) => {
-                notes.push(format!("The saves couldn't be decrypted, so their checks and pictures inside them are missing: {}", e.to_string().lines().next().unwrap_or("")));
-                None
-            }
-        }
-    } else {
-        None
-    };
+    let params = decrypt.then_some(&params::SAVE);
 
     // PS5 side files, by the folder they belong to: icon0.png and param.sfo
     let mut icons: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -202,7 +191,7 @@ pub fn inspect(path: &Path, decrypt: bool) -> Result<Inspection> {
         let folder = folder_of(name);
         let is_backup = name.replace('\\', "/").contains("sdimg_sce_bu_");
         let autosave = name.to_ascii_lowercase().contains("sce_sdmemory") || header.title.trim_start().starts_with('(');
-        let check = params.as_ref().and_then(|p| asav::decrypt_save(p, &data).ok().map(|r| (r, p)));
+        let check = params.and_then(|p| asav::decrypt_save(p, &data).ok().map(|r| (r, p)));
         let (check, inner_image) = match check {
             Some((r, _)) => {
                 let info = asav::parse_jsav(&r.jsav).ok();
@@ -420,8 +409,7 @@ mod tests {
         assert!(r.saves.iter().all(|s| s.check.is_none()));
     }
 
-    /// Writes real, encrypted sample saves for trying the Saves page (needs the crypto values, so it
-    /// downloads gta6_save_tool.py once): cargo test --lib make_samples -- --ignored, with
+    /// Writes real, encrypted sample saves for trying the Saves page : cargo test --lib make_samples -- --ignored, with
     /// GTA6SAVE_SAMPLES set to an empty folder.
     #[test]
     #[ignore]
@@ -429,7 +417,7 @@ mod tests {
         use aes::Aes256;
         use ctr::cipher::{KeyIvInit, StreamCipher};
         let out = std::path::PathBuf::from(std::env::var("GTA6SAVE_SAMPLES").expect("set GTA6SAVE_SAMPLES"));
-        let p = params::load(&mut |_: &str| {}).unwrap();
+        let p = &params::SAVE;
         let save = |version: u32, slot: &str, title: &str, ts: u64, list: u32, picture: Option<&[u8]>| -> Vec<u8> {
             let block = br#"{"b":{"$0x12345678":1}}"#;
             let mut body = br#"{"CodeSaveBlocks":["#.to_vec();

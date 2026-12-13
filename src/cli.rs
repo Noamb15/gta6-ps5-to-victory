@@ -3,7 +3,7 @@
 
 use crate::victory::Emu;
 use crate::victory_to_ps5::{Console, Options, Pack};
-use crate::{emu_to_emu, params, ps5_to_victory, victory_to_ps5, xbox, Error, Log, Result};
+use crate::{emu_to_emu, ps5_to_victory, victory_to_ps5, xbox, Error, Log, Result};
 use std::path::{Path, PathBuf};
 
 /// One side of a conversion: the PS5, an Xbox Series X|S (its cloud saves), or a PC emulator.
@@ -122,8 +122,7 @@ pub fn convert(from: Side, to: Side, ps5: Option<&Path>, source: Option<&Path>, 
         (Side::Xbox, Side::Xbox) => Err(Error::user("Both sides are the Xbox. Pick the PS5 or a PC emulator on one side.")),
         (Side::Xbox, Side::Pc(e)) => {
             let d = xbox::download(&backups(source), log)?;
-            let p = params::load(log)?;
-            let (slots, skipped) = emu_to_emu::check_saves(&p, &d.saves, log)?;
+            let (slots, skipped) = emu_to_emu::check_saves(&d.saves, log)?;
             let o = ps5_to_victory::deliver(slots, skipped, target, e, "Xbox", log)?;
             Ok((o.zip, o.converted, o.skipped, ps5_to_victory::next_steps(e)))
         }

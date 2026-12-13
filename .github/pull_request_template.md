@@ -10,5 +10,5 @@
 
 ## Checklist
 
-- [ ] No game files, keys, `gta6_save_tool.py` or anyone's saves added
+- [ ] No game files, code from `gta6_save_tool.py` or anyone's saves added
 - [ ] README updated in simple English, if the steps changed

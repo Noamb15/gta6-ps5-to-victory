@@ -6,7 +6,7 @@
 
 use crate::asav::{self, HDR};
 use crate::files::{self, free_name};
-use crate::params::{self, Params};
+use crate::params;
 use crate::victory::{self, build_header_file, build_manifest, slot_folder, Container, Emu};
 use crate::{Error, Log, Result};
 use std::collections::BTreeMap;
@@ -341,7 +341,6 @@ pub fn run(ps5_path: &Path, target: &Path, emu: Emu, log: Log) -> Result<Outcome
 /// Every PS5 story save in `ps5_path` made into an Xbox save (name, Xbox save bytes), each one decrypted again
 /// and checked; the names of the ones that couldn't be converted.
 pub fn convert_ps5(ps5_path: &Path, log: Log) -> Result<(Vec<(String, Vec<u8>)>, Vec<String>)> {
-    let p: Params = params::load(log)?;
     log(&format!("Reading PS5 save: {}", ps5_path.to_string_lossy()));
     let (ps5, notes) = read_ps5_saves(ps5_path)?;
     log(&format!("  found {} story save(s)", ps5.len()));
@@ -354,7 +353,7 @@ pub fn convert_ps5(ps5_path: &Path, log: Log) -> Result<(Vec<(String, Vec<u8>)>,
     for (name, candidates) in &ps5 {
         let mut done = false;
         for (label, raw) in candidates {
-            match asav::convert(&p, raw, 1, 2) {
+            match asav::convert(&params::SAVE, raw, 1, 2) {
                 Ok((f0, hdr)) => {
                     log(&format!("  {}  {}  {}  OK  (from {})", name, files::local_time(hdr.timestamp), pad(&hdr.title, 32), label));
                     slots.push((name.clone(), f0));
