@@ -153,6 +153,11 @@ pub struct TestScript {
     pub prefix: String,
     pub report: Option<String>,
     pub stay_open: bool,
+    /// with `stay_open`: click these points of the window, one every 2 seconds (the real mouse isn't touched)
+    pub clicks: Vec<(f32, f32)>,
+    /// how many input events of `clicks` were sent, and when the last click ended
+    click_step: usize,
+    click_wait: Option<std::time::Instant>,
     /// answer "No" to every confirm question (default: "Yes")
     pub decline: bool,
     /// answer a step that has both buttons with its "Zip..." button (from `open`) instead of "Folder..."
@@ -192,6 +197,9 @@ impl TestScript {
             prefix: s("prefix").unwrap_or_default(),
             report: s("report"),
             stay_open: v.get("stay_open").and_then(|x| x.as_bool()).unwrap_or(false),
+            clicks: v.get("clicks").and_then(|a| a.as_array()).map(|a| {
+                a.iter().filter_map(|p| Some((p.get(0)?.as_f64()? as f32, p.get(1)?.as_f64()? as f32))).collect()
+            }).unwrap_or_default(),
             decline: v.get("decline").and_then(|x| x.as_bool()).unwrap_or(false),
             zip_button: v.get("zip_button").and_then(|x| x.as_bool()).unwrap_or(false),
             options: v.get("options").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as usize)).collect()).unwrap_or_default(),
@@ -205,6 +213,27 @@ impl TestScript {
             route: v.get("route").and_then(|a| a.as_array()).and_then(|a| Some((a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize))),
             ..Default::default()
         })
+    }
+}
+
+impl TestScript {
+    /// Puts the next event of `clicks` (move, press or release) into this frame's input.
+    fn send_clicks(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        let Some(&(x, y)) = self.clicks.get(self.click_step / 3) else { return };
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        let since = *self.click_wait.get_or_insert_with(std::time::Instant::now);
+        if since.elapsed().as_secs_f32() < 2.0 {
+            return;
+        }
+        let pos = egui::pos2(x, y);
+        raw.events.push(match self.click_step % 3 {
+            0 => egui::Event::PointerMoved(pos),
+            n => egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: n == 1, modifiers: Default::default() },
+        });
+        self.click_step += 1;
+        if self.click_step % 3 == 0 {
+            self.click_wait = None;
+        }
     }
 }
 
@@ -991,8 +1020,8 @@ impl<C: Converter> Shell<C> {
                     .selected_text(RichText::new(shown).font(m3::body_large()).color(s.on_surface))
                     .show_ui(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        // 18 choices: tight rows, so the whole list shows without scrolling
-                        ui.spacing_mut().interact_size.y = 21.0;
+                        // 19 choices: tight rows, so the whole list shows without scrolling (a popup is at most 400 high)
+                        ui.spacing_mut().interact_size.y = 20.0;
                         ui.spacing_mut().button_padding = Vec2::new(12.0, 0.0);
                         let v = ui.visuals_mut();
                         v.selection.bg_fill = s.secondary_container;
@@ -1254,6 +1283,12 @@ impl<C: Converter> Shell<C> {
 }
 
 impl<C: Converter> eframe::App for Shell<C> {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(t) = self.dialogs.test.as_mut() {
+            t.send_clicks(ctx, raw_input);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         if self.dialogs.parent.is_none() {
             self.dialogs.parent = Parent::of(frame);
@@ -1332,8 +1367,18 @@ pub fn options(title: &str, icon: &[u8]) -> eframe::NativeOptions {
     // tests that take the README screenshots use a tall window so everything fits in one picture
     let test = TestScript::from_env();
     let tall = test.as_ref().filter(|t| t.shots_dir.is_some()).map(|t| t.height.unwrap_or(1300.0));
+    // GTA6SAVE_TEST_POS="x,y" puts a test window on another screen, without taking the focus
+    let pos = test.as_ref().and_then(|_| {
+        let p = std::env::var("GTA6SAVE_TEST_POS").ok()?;
+        let (x, y) = p.split_once(',')?;
+        Some([x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?])
+    });
+    let mut viewport = egui::ViewportBuilder::default();
+    if let Some(p) = pos {
+        viewport = viewport.with_position(p).with_active(false);
+    }
     eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
+        viewport: viewport
             .with_title(title)
             .with_inner_size(match tall { Some(h) => [1040.0, h], None => [1040.0, 800.0] })
             .with_min_inner_size([780.0, 560.0])

@@ -1,24 +1,24 @@
-![GTA VI Save to Anything: PS5 ⇄ Xbox ⇄ 15 PC emulators](docs/images/banner-anything-xbox.png)
+![GTA VI Save to Anything: PS5 ⇄ Xbox (BETA) ⇄ 16 PC emulators](docs/images/banner-anything-16.png)
 
 # GTA 6 Save to Anything: PS5 ⇄ Xbox ⇄ PC emulators, and emulator ⇄ emulator
 
 Move your **GTA VI story saves** anywhere, with **one app**:
 
 - **PS5 ➜ PC:** play your PS5 progress in Victory, Mandy, VODKA, LarpCity, MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem,
-  Darner, ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580 or Leila.
+  Darner, ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580, Leila or ReVive.
 - **PC ➜ PS5:** take your PC progress back to your PS5.
 - **PC ➜ PC:** move your saves from one emulator to another (for example VODKA ➜ LarpCity, or Mandy ➜ Victory).
 - **Xbox ⇄ anything (BETA: Xbox ➜ PC works in game, sending to an Xbox is not tested on a real one yet):** Xbox Series X|S ⇄ PS5, and Xbox ⇄ every
-  emulator, through the Xbox cloud. Only in the [3.2.2 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.2-beta). See [Xbox Series X|S (BETA)](#xbox-series-xs-beta).
+  emulator, through the Xbox cloud. See [Xbox Series X|S (BETA)](#xbox-series-xs-beta).
 
 All these PC emulators run the Xbox Series build of GTA VI and keep the **same save files**, so your saves move between any of them.
 It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsaves.com](https://garlicsaves.com/), with a **normal PS5** too.
 
 ## **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-ps5-to-victory/releases/latest/download/GTA6-Save-to-Anything.exe)**
 
-This is the stable version (PS5 and the 15 emulators, no Xbox).
-**Xbox Series X|S is in the [⚠ 3.2.2 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.2-beta) only:** Xbox ➜ PC works with
-real Xbox saves, but sending saves to a real Xbox is not tested yet. Read [the warnings](#xbox-series-xs-beta) first.
+It moves saves between the PS5, the Xbox and 16 PC emulators.
+**⚠ The Xbox part is still BETA:** Xbox ➜ PC works with real Xbox saves, but sending saves to a real Xbox is not tested yet.
+Read [the warnings](#xbox-series-xs-beta) before you use it. Everything else works the same if you never pick Xbox.
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)
 
@@ -70,9 +70,10 @@ The window's design and the Saves page were made by [PonyTrap420](https://github
 | **[kestrel-next](https://github.com/niansi12580/kestrel-next)** | straight into its save folder | the `data` folder in your `kestrel-next` folder (its start script), or `%LOCALAPPDATA%\kestrel-next\data` | ✔ checked against its save code |
 | **[victory-rx580](https://github.com/bymsec/victory-rx580)** | straight into its save folder | `%LOCALAPPDATA%\victory\data` | ✔ checked against its save code |
 | **[Leila](https://github.com/tshadofr/Leila)** | straight into its save folder | the `data` folder in Leila's install folder (`%LOCALAPPDATA%\Leila\data` unless you moved it) | ✔ checked against its save code |
+| **[ReVive](https://github.com/VictoryX-dev/Revive)** (formerly VictoryX) | straight into its save folder | `%LOCALAPPDATA%\VictoryX\game\data`, or the Data folder you chose in its launcher | ✔ checked with its own save code |
 | **Another emulator** | straight into its save folder | you choose its `data` folder (the one with `7952987A` in it) | ✔ only if its saves look the same |
 
-These are the builds on [PortWatch](https://portwatch-vi.xyz/)'s ranking, plus Victory and Mandy, and the next five that players
+These are the builds on [PortWatch](https://portwatch-vi.xyz/)'s ranking, plus Victory and Mandy, and five more that players
 there got to "playable" (ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580 and Leila).
 Two ranked builds have no public code to check: **Gimmzy** (not on GitHub) and **larp-xmem** (taken down). For them, or any new build,
 pick **Another emulator** and choose its `data` folder (**Folder…**). Under **From** you can also pick a save zip with **Zip…**,
@@ -158,7 +159,7 @@ so the app puts your saves **straight into the emulator's save folder**, careful
 - **It backs up the saves that are there first**, to a `save-backups` folder next to the emulator's `data` folder,
   for example `%APPDATA%\app.skuza.vodka\save-backups\VODKA saves before PS5 import <date>.zip`.
 - **It won't write while the emulator runs.** It checks for `vodka.exe`, `larp.exe`, `MiniXS.exe`, `bandaid.exe`, `victory.exe`,
-  `victory-amd.exe`, `JustCity.exe`, `darner.exe`, `ReVictory-RDNA3.exe`, `kestrel-next.exe` and `leila.exe`, and asks you to close it first.
+  `victory-amd.exe`, `JustCity.exe`, `darner.exe`, `ReVictory-RDNA3.exe`, `kestrel-next.exe`, `leila.exe` and `revive-runtime.exe`, and asks you to close it first.
 - It adds each save **the way the emulator saves by itself**: as a new version, one higher than what's there, so the emulator loads it.
   For LarpCity it also writes the `blobs` file LarpCity keeps next to each save.
 - **Your profile and settings there stay as they are.** Slots you don't bring over stay too.
@@ -167,8 +168,8 @@ so the app puts your saves **straight into the emulator's save folder**, careful
 **To undo:** close the emulator, empty `…\data\7952987A\saves`, and unzip the backup into it.
 
 **Where's my emulator's data folder?** The app looks in the places in the [table above](#which-emulators-work), in the emulator's own
-setting (`LARP_DATA_DIR`, `VICTORY_DATA_DIR`, `DARNER_DATA_DIR`, `LEONIDA_DATA_DIR`, `KN_DATA_DIR`, `LEILA_DATA_DIR`) if you set one,
-in Leila's install folder from its launcher settings, and for LarpCity, MiniXS, larp-amd, ReVictory-RDNA3 and kestrel-next
+setting (`LARP_DATA_DIR`, `VICTORY_DATA_DIR`, `DARNER_DATA_DIR`, `LEONIDA_DATA_DIR`, `KN_DATA_DIR`, `LEILA_DATA_DIR`, `VICTORYX_DATA_DIR`) if you set one,
+in the folder chosen in Leila's or ReVive's launcher, and for LarpCity, MiniXS, larp-amd, ReVictory-RDNA3 and kestrel-next
 also in a `Larp`, `MiniXS` or `larp-amd` folder on your Desktop, Downloads, Documents, `C:\Games`, `D:\Games`, `C:\` or `D:\`.
 JustCity can also keep its files in another folder, named in a file `ev-klasoru.txt` next to `JustCity.exe`: then choose that folder's `data` folder yourself.
 If it can't find it, press **Choose…** and pick the folder that has `7952987A` in it (start the game in the emulator once if it has never run).
@@ -201,7 +202,7 @@ settings of the emulator you put them into stay as they are.
 > - **Unofficial:** it uses Xbox Live the way the console does, which Microsoft doesn't officially support. It may stop
 >   working at any time if Microsoft changes something.
 > - **Downloading (Xbox ➜ PC or PS5) only reads** your cloud saves and never changes anything on your Xbox, so it's the safe way to try it first.
-> - It's only in the **[3.2.2 BETA download](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.2-beta)**. The normal download is the stable version without Xbox.
+> - Prefer an app without any Xbox part? **[v3.1.0](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.1.0)** is the last one (15 emulators, the old design, and it puts JustCity saves in the wrong folder).
 >
 > **If you try it, please tell me in an [issue](https://github.com/Noamb15/gta6-ps5-to-victory/issues) how it went** (Xbox Series X or S, which direction, did it load).
 
@@ -415,7 +416,7 @@ so you can read the result. Or give it everything at once:
 gta6save <from> <to> ...
     from / to: ps5, xbox, victory, mandy, vodka, larpcity, minixs, larp-amd, victory-bogdy,
                justcity, victory-xmem, darner, revictory, revictory-rdna3, kestrel-next,
-               victory-rx580, leila, other
+               victory-rx580, leila, revive, other
 
 gta6save ps5 <emulator> <decrypted PS5 save> [where to save]
 gta6save <emulator> ps5 <decrypted PS5 save zip> [its saves, or -] [where to save] [--normal-ps5] [--per-save | --all-in-one]
@@ -428,8 +429,8 @@ gta6save ps5 xbox <decrypted PS5 save> [backup folder]
 
 `-` (or nothing) means the emulator's saves on this PC. Left out, **where to save** is the emulator's data folder (found by itself),
 or the current folder for Victory, Mandy and the PS5. For the Xbox, the **backup folder** is where the backup zips of your Xbox cloud
-saves go (`Documents\GTA6 Save to Anything\Xbox backups` if left out). The Xbox commands are only in the
-[3.2.2 BETA](https://github.com/Noamb15/gta6-ps5-to-victory/releases/tag/v3.2.2-beta) (experimental, see the warnings above). `gta6save --help` shows all of it. The older forms
+saves go (`Documents\GTA6 Save to Anything\Xbox backups` if left out). The Xbox commands are BETA
+(experimental, see the [warnings above](#xbox-series-xs-beta)). `gta6save --help` shows all of it. The older forms
 (`gta6save ps5-to-victory …` and `gta6save victory-to-ps5 …`, with `--mandy`, `--vodka`, `--larpcity` or any emulator name) still work.
 
 `GTA6-Save-to-Anything.exe` takes the same arguments: then it runs without a window and writes `gta6-save-to-anything.log` next to the result.
@@ -527,7 +528,8 @@ This was only possible thanks to:
   **[VGLALALA](https://github.com/VGLALALA)**: [ReVictory-RDNA3](https://github.com/VGLALALA/ReVictory-RDNA3),
   **[niansi12580](https://github.com/niansi12580)**: [kestrel-next](https://github.com/niansi12580/kestrel-next),
   **[bymsec](https://github.com/bymsec)**: [victory-rx580](https://github.com/bymsec/victory-rx580)
-  and **[tshadofr](https://github.com/tshadofr)**: [Leila](https://github.com/tshadofr/Leila), whose save code (`xgamesave.rs`) and data folders the support for each follows.
+  **[tshadofr](https://github.com/tshadofr)**: [Leila](https://github.com/tshadofr/Leila)
+  and **[VictoryX-dev](https://github.com/VictoryX-dev)**: [ReVive](https://github.com/VictoryX-dev/Revive), whose save code (`xgamesave.rs`) and data folders the support for each follows.
 - **[NotHGM](https://github.com/NotHGM)**: [Save Garage](https://github.com/NotHGM/save-garage), and **[LotteWS](https://github.com/LotteWS)**,
   whose Xbox cloud transfer for it ([NotHGM/save-garage#120](https://github.com/NotHGM/save-garage/pull/120)) first showed how
   GTA VI's Xbox cloud saves can be downloaded and sent back from a Windows PC, signed by the Xbox app. The Xbox support here

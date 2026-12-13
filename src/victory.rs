@@ -98,6 +98,9 @@ pub enum Emu {
     /// Leila (tshadofr/Leila): LarpCity's code renamed to leila; its launcher sets LEILA_DATA_DIR to
     /// <install folder>\data (default %LOCALAPPDATA%\Leila, set in %APPDATA%\Leila\config.json)
     Leila,
+    /// ReVive (VictoryX-dev/Revive, formerly VictoryX): Victory's save code; its launcher sets VICTORYX_DATA_DIR
+    /// to %LOCALAPPDATA%\VictoryX\game\data, or to game_data_dir in %LOCALAPPDATA%\VictoryX\launcher.toml
+    ReVive,
     /// Any other build with the same save files: the user picks its data folder, and the saves already in it
     /// must read with this layout before anything is written
     Other,
@@ -105,7 +108,7 @@ pub enum Emu {
 
 impl Emu {
     /// Every emulator, in the order they are offered.
-    pub const ALL: [Emu; 16] = [
+    pub const ALL: [Emu; 17] = [
         Emu::Victory,
         Emu::Mandy,
         Emu::Vodka,
@@ -121,6 +124,7 @@ impl Emu {
         Emu::KestrelNext,
         Emu::VictoryRx580,
         Emu::Leila,
+        Emu::ReVive,
         Emu::Other,
     ];
 
@@ -142,11 +146,12 @@ impl Emu {
             Emu::KestrelNext => "kestrel-next",
             Emu::VictoryRx580 => "victory-rx580",
             Emu::Leila => "leila",
+            Emu::ReVive => "revive",
             Emu::Other => "other",
         }
     }
     /// The emulator for a key (also "larp" for LarpCity, "leonida" for Mandy, "bogdy", "xmem", "rdna3",
-    /// "kestrel", "rx580").
+    /// "kestrel", "rx580", "victoryx" for ReVive).
     pub fn from_key(k: &str) -> Option<Emu> {
         let k = k.trim().trim_start_matches('-').to_lowercase();
         let alias = match k.as_str() {
@@ -157,6 +162,7 @@ impl Emu {
             "rdna3" => Some(Emu::ReVictoryRdna3),
             "kestrel" => Some(Emu::KestrelNext),
             "rx580" => Some(Emu::VictoryRx580),
+            "victoryx" => Some(Emu::ReVive),
             _ => None,
         };
         alias.or_else(|| Emu::ALL.into_iter().find(|e| e.key() == k))
@@ -179,6 +185,7 @@ impl Emu {
             Emu::KestrelNext => "kestrel-next",
             Emu::VictoryRx580 => "victory-rx580",
             Emu::Leila => "Leila",
+            Emu::ReVive => "ReVive",
             Emu::Other => "your emulator",
         }
     }
@@ -204,6 +211,8 @@ impl Emu {
             // kestrel-next may still use an older %LOCALAPPDATA%\larp\data, so the larp builds count too
             Emu::KestrelNext => &["kestrel-next.exe", "vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe", "ReVictory-RDNA3.exe"],
             Emu::Leila => &["leila.exe"],
+            // the runtime was called victory.exe while the project was VictoryX (and in older source builds)
+            Emu::ReVive => &["revive-runtime.exe", "victory.exe"],
             // JustCity.exe is darner.exe when built from source, and both follow DARNER_HOME / DARNER_DATA_DIR
             Emu::JustCity | Emu::Darner => &["JustCity.exe", "darner.exe", "darner-3d-rtx-pareto-residency.exe"],
             Emu::Mandy => &["leonida.exe"],
@@ -218,6 +227,7 @@ impl Emu {
             Emu::ReVictoryRdna3 => "the data folder in your ReVictory-RDNA3 folder, next to bin, or %LOCALAPPDATA%\\larp\\data",
             Emu::KestrelNext => "the data folder in your kestrel-next folder, next to bin, or %LOCALAPPDATA%\\kestrel-next\\data",
             Emu::Leila => "the data folder in Leila's install folder, usually %LOCALAPPDATA%\\Leila\\data",
+            Emu::ReVive => "the Data folder in ReVive's launcher, usually %LOCALAPPDATA%\\VictoryX\\game\\data",
             Emu::VictoryBogdy => "usually %LOCALAPPDATA%\\VIctoryBogdy\\data",
             Emu::Mandy => "usually %LOCALAPPDATA%\\Leonida\\d3d12\\data",
             Emu::Vodka => "usually %APPDATA%\\app.skuza.vodka\\data",
@@ -245,6 +255,7 @@ impl Emu {
                 v
             }
             Emu::Leila => leila_data_dirs(),
+            Emu::ReVive => revive_data_dirs(),
             Emu::VictoryBogdy => {
                 let mut v: Vec<PathBuf> = local(&["VIctoryBogdy", "data"]).into_iter().collect();
                 v.extend(victory_data_dirs());
@@ -341,6 +352,42 @@ pub fn leila_data_dirs() -> Vec<PathBuf> {
     }
     out.extend(local(&["Leila", "data"]));
     out
+}
+
+/// ReVive's data folders: a set VICTORYX_DATA_DIR, then the one its launcher uses: the folder chosen there
+/// (game_data_dir in launcher.toml; then only that one, since ReVive no longer reads the default), or
+/// %LOCALAPPDATA%\VictoryX\game\data. Until the launcher has renamed it, "game" is still called "larp".
+/// Last, the runtime's own default when it is started without the launcher, %LOCALAPPDATA%\VictoryX\data.
+pub fn revive_data_dirs() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = env_dir("VICTORYX_DATA_DIR").into_iter().collect();
+    let chosen = local(&["VictoryX", "launcher.toml"])
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|t| toml_path(&t, "game_data_dir"));
+    if let Some(d) = chosen {
+        out.push(d);
+        return out;
+    }
+    out.extend(local(&["VictoryX", "game", "data"]));
+    if local(&["VictoryX", "game"]).is_some_and(|g| !g.exists()) {
+        out.extend(local(&["VictoryX", "larp", "data"]));
+    }
+    out.extend(local(&["VictoryX", "data"]));
+    out
+}
+
+/// A path set at the top level of a TOML file (key = 'C:\x' or key = "C:\\x"), or None.
+fn toml_path(text: &str, key: &str) -> Option<PathBuf> {
+    for line in text.trim_start_matches('\u{feff}').lines().map(str::trim).take_while(|l| !l.starts_with('[')) {
+        let Some(v) = line.strip_prefix(key).and_then(|r| r.trim_start().strip_prefix('=')) else { continue };
+        let v = v.trim_start();
+        let s = match v.strip_prefix('\'') {
+            Some(literal) => literal.split_once('\'')?.0.to_string(),
+            // a basic string: the escapes a path needs are JSON's too; anything after it is a comment
+            None => serde_json::Deserializer::from_str(v).into_iter::<String>().next()?.ok()?,
+        };
+        return Some(s).filter(|s| !s.trim().is_empty()).map(PathBuf::from);
+    }
+    None
 }
 
 /// The first GTA VI save folder (…\saves\<user>\<scid>) under these data folders, or None.
@@ -512,4 +559,20 @@ pub fn read_profile(emu: Emu, log: Log) -> Result<Vec<Container>> {
         log(&format!("Keeping your {} profile: {}", who, list.join(", ")));
     }
     Ok(keep)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_folder_chosen_in_revives_launcher_is_read() {
+        let p = |t: &str| toml_path(t, "game_data_dir");
+        assert_eq!(p("frame_rate = 60\ngame_data_dir = 'D:\\My Saves\\revive'\n"), Some(PathBuf::from(r"D:\My Saves\revive")));
+        assert_eq!(p("game_data_dir = \"D:\\\\it's\" # moved\r\n"), Some(PathBuf::from(r"D:\it's")));
+        assert_eq!(p("game_data_dir_old = 'D:\\x'\n"), None);
+        assert_eq!(p("game_data_dir = ''\n"), None);
+        assert_eq!(p("[extra_env]\ngame_data_dir = 'D:\\x'\n"), None);
+        assert_eq!(p("console = 'auto'\n"), None);
+    }
 }
