@@ -8,7 +8,7 @@ Move your **GTA VI story saves** anywhere, with **one app**. Website with step-b
   Darner, ReVIctory, ReVictory-RDNA3, kestrel-next, victory-rx580, Leila or ReVive.
 - **PC ➜ PS5:** take your PC progress back to your PS5.
 - **PC ➜ PC:** move your saves from one emulator to another (for example VODKA ➜ LarpCity, or Mandy ➜ Victory).
-- **Xbox ⇄ anything (BETA: Xbox ➜ PC works in game, sending to an Xbox is not tested on a real one yet):** Xbox Series X|S ⇄ PS5, and Xbox ⇄ every
+- **Xbox ⇄ anything (BETA: Xbox ➜ PC and PC ➜ Xbox both work in the game, with one tester each so far):** Xbox Series X|S ⇄ PS5, and Xbox ⇄ every
   emulator, through the Xbox cloud. See [Xbox Series X|S (BETA)](#xbox-series-xs-beta).
 
 All these PC emulators run the Xbox Series build of GTA VI and keep the **same save files**, so your saves move between any of them.
@@ -20,7 +20,7 @@ It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsav
 emulators, with picture steps, and your saves stay on your computer. Xbox works only in the app.
 
 The app moves saves between the PS5, the Xbox and 16 PC emulators, and puts them in for you.
-**⚠ The Xbox part is still BETA:** Xbox ➜ PC works with real Xbox saves, but sending saves to a real Xbox is not tested yet.
+**⚠ The Xbox part is still experimental (BETA), but it works:** Xbox ➜ PC and PC ➜ Xbox were both played, with one tester each so far. Keep the backup zip the app makes.
 Read [the warnings](#xbox-series-xs-beta) before you use it. Everything else works the same if you never pick Xbox.
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)
@@ -195,12 +195,13 @@ settings of the emulator you put them into stay as they are.
 ## Xbox Series X|S (BETA)
 
 > [!WARNING]
-> **BETA: experimental. Sending saves TO an Xbox is NOT tested on a real Xbox yet. Use it at your own risk.**
+> **BETA: experimental, but it works.** Xbox ➜ PC and PC ➜ Xbox were both played on the real thing, with one tester each so far. **Use it at your own risk.**
 >
 > - **Works: Xbox ➜ PC, for Xbox Series X and Series S** (both use the same Xbox cloud saves). 10 real story saves from an Xbox Series S were downloaded from the Xbox cloud and moved to VODKA.
 >   GTA VI lists all 10, and a save was loaded and played. That is one tester so far; the other emulators use the same files.
-> - **Not tested on a real console yet:** PC or PS5 ➜ Xbox (only against a stand-in for the Xbox cloud that follows the same
->   rules), and Xbox ➜ PS5 (the files convert correctly, but nobody has loaded one on a PS5 yet).
+> - **Works: PC ➜ Xbox.** A tester sent a Victory save to a real Xbox, loaded it, played and got an achievement. That is one tester so far.
+> - **Not tested on a real console yet:** PS5 ➜ Xbox (it sends the same kind of save as PC ➜ Xbox) and Xbox ➜ PS5 (the files convert
+>   correctly, but nobody has loaded one on a PS5 yet).
 > - **Sending to the Xbox replaces saves there.** If something goes wrong, your Xbox may not load them. The app backs up
 >   **all** your Xbox cloud saves first: **keep that zip**, it's how you undo.
 > - **Unofficial:** it uses Xbox Live the way the console does, which Microsoft doesn't officially support. It may stop
@@ -551,7 +552,7 @@ This was only possible thanks to:
 
 Unofficial fan tool. Not affiliated with or endorsed by Rockstar Games, Take-Two, Sony, Microsoft / Xbox, or the developers of any emulator listed here.
 Xbox, Xbox Series X|S and Xbox Live are trademarks of Microsoft. The Xbox support is **BETA**: it uses Xbox Live in a way Microsoft
-doesn't officially support, sending saves to a real Xbox isn't tested yet, and you use it at your own risk.
+doesn't officially support, few people have tested it, and you use it at your own risk.
 This repo contains **no game files and no saves**. Only use it with saves you own. Keep backups.
 
 ## License

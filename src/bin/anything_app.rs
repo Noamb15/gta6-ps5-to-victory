@@ -29,8 +29,8 @@ use gta6save::victory_to_ps5::{self, Console, Options, Pack};
 use std::path::{Path, PathBuf};
 use ui::{Converter, Dialogs, Done, Job, Look, Settings};
 
-const XBOX_READ_WARNING: &str = "Xbox to PC works in game (confirmed with real saves from an Xbox Series S); Xbox to PS5 is not tested on a real PS5 yet. It uses Xbox Live in a way Microsoft doesn't officially support, so it may stop working. Downloading only READS your Xbox cloud saves: it never changes anything on your Xbox. Use it at your own risk.";
-const XBOX_SEND_WARNING: &str = "Sending saves to a real Xbox is NOT tested yet, and it uses Xbox Live in a way Microsoft doesn't officially support. Sending REPLACES saves on your Xbox, and if something goes wrong your Xbox may not load them. All your Xbox cloud saves are backed up first: keep that zip. Use it at your own risk.";
+const XBOX_READ_WARNING: &str = "Xbox to PC works in game, for Xbox Series X and Series S; Xbox to PS5 is not tested on a real PS5 yet. It uses Xbox Live in a way Microsoft doesn't officially support, so it may stop working. Downloading only READS your Xbox cloud saves: it never changes anything on your Xbox. Use it at your own risk.";
+const XBOX_SEND_WARNING: &str = "Sending PC saves to a real Xbox worked for one tester so far. It uses Xbox Live in a way Microsoft doesn't officially support. Sending REPLACES saves on your Xbox, and if something goes wrong your Xbox may not load them. All your Xbox cloud saves are backed up first: keep that zip. Use it at your own risk.";
 const APP_NAME: &str = "GTA VI Save to Anything";
 const NOT_A_SAVE: &str = "That doesn't look like a GTA VI save from a PC emulator, or a decrypted PS5 save.";
 
@@ -379,7 +379,7 @@ impl Converter for App {
             subtitle: "Moves your GTA VI story saves between your PS5, your Xbox and 16 PC emulators, or from one emulator to another.",
             chip: "PS5 ⇄ XBOX ⇄ 16 PC EMULATORS",
             banner: if self.to == Side::Xbox {
-                Some(("Xbox support is BETA: sending to a real Xbox is untested", XBOX_SEND_WARNING, true))
+                Some(("Xbox support is experimental (BETA), but it works", XBOX_SEND_WARNING, true))
             } else if self.from == Side::Xbox {
                 Some(("Xbox support is BETA: experimental", XBOX_READ_WARNING, true))
             } else {
@@ -512,7 +512,7 @@ impl Converter for App {
             (
                 "Send to your Xbox? (BETA)".to_string(),
                 format!(
-                    "Xbox support is BETA: experimental, and sending saves to a real Xbox is NOT tested yet.\n\n\
+                    "Xbox support is experimental (BETA). Sending PC saves to a real Xbox worked for one tester so far.\n\n\
                      This REPLACES the same story save slots in your Xbox cloud saves (Xbox Live account: the one signed in \
                      to the Xbox app on this PC). If something goes wrong, your Xbox may not load them.\n\n\
                      First, all your Xbox cloud saves are backed up to:\n{}\nKeep that zip: it is how you undo this.\n\n\

@@ -28,12 +28,12 @@
       "Export your PS5 save <b>decrypted</b> with Garlic Save Manager or garlicsaves.com.",
       "On your Xbox, quit GTA VI. It needs a save in each slot you bring over.",
       `${open(f, t)} Choose the PS5 zip and press <b>Send to Xbox</b>.`],
-      warn: "<b>BETA, not tested on a real Xbox yet.</b> Sending replaces saves there. All your Xbox cloud saves are backed up first: keep that zip." };
+      warn: "<b>BETA.</b> PC saves worked on a real Xbox; PS5 saves are sent the same way, but nobody has tried that yet. Sending replaces saves there. All your Xbox cloud saves are backed up first: keep that zip." };
     if (t === "xbox") return { page: "xbox", steps: [
       "On your Xbox, quit GTA VI. It needs a save in each slot you bring over.",
       `${open(f, t)} ${take(f)}`,
       "Press <b>Send to Xbox</b>, then start GTA VI on the Xbox and load your save."],
-      warn: "<b>BETA, not tested on a real Xbox yet.</b> Sending replaces saves there. All your Xbox cloud saves are backed up first: keep that zip." };
+      warn: "<b>BETA, but it works.</b> A tester sent a PC save to a real Xbox and played it. Sending replaces saves there. All your Xbox cloud saves are backed up first: keep that zip." };
     if (f === "xbox" && t === "ps5") return { page: "xbox", steps: [
       "On your Xbox, save in GTA VI, quit the game and wait a minute.",
       "Export your PS5 save <b>decrypted</b>. The app uses it as the template.",
