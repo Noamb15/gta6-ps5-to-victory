@@ -571,6 +571,7 @@ This was only possible thanks to:
   (BETA) follows what they found: the Xbox app's sign-in and the cloud save requests. The code is this repo's own: no Save Garage
   code is copied.
 - **[ardax12](https://github.com/ardax12)**: [xbox-cloud-save-downloader](https://github.com/ardax12/xbox-cloud-save-downloader) (MIT), which showed how the sign-in with a code works.
+- **[stephenkopylov](https://github.com/stephenkopylov)**: thank you for the PC to PS5 fix for saves with a `chives.dat` ([#1](https://github.com/Noamb15/gta6-save-to-anything/pull/1)).
 - **Microsoft's Xbox app** for Windows: its sign-in signs the Xbox requests, so this tool never sees your password.
 - **[PortWatch](https://portwatch-vi.xyz/)**: its ranking of the PC builds picked which emulators this supports.
 - **[egui / eframe](https://github.com/emilk/egui)** (app window), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `flate2` and `chrono`, all MIT / Apache-2.0.
