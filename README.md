@@ -212,7 +212,7 @@ settings of the emulator you put them into stay as they are.
 > **BETA: experimental, but it works.** Xbox ➜ PC and PC ➜ Xbox were both played on the real thing. **Use it at your own risk.**
 >
 > - **Works: Xbox ➜ PC, for Xbox Series X and Series S** (both use the same Xbox cloud saves). 10 real story saves from an Xbox Series S were downloaded from the Xbox cloud and moved to VODKA.
->   GTA VI lists all 10, and a save was loaded and played. A second tester moved their Series S saves to VODKA too, and they work. The other emulators use the same files.
+>   GTA VI lists all 10, and a save was loaded and played. Two more testers moved their Series S saves to PC too, one of them without the Xbox app. The other emulators use the same files.
 > - **Works: PC ➜ Xbox.** Two testers sent their saves to a real Xbox, one from Victory and one from VODKA, and both worked. Achievements carry over too.
 > - **Not tested on a real console yet:** PS5 ➜ Xbox (it sends the same kind of save as PC ➜ Xbox) and Xbox ➜ PS5 (the files convert
 >   correctly, but nobody has loaded one on a PS5 yet).
@@ -237,7 +237,7 @@ you play GTA VI on**. GTA VI doesn't need to be on your PC.
 It **never sees your password**, and it only reads and writes **GTA VI's** cloud saves, nothing else on your account.
 
 **No Xbox app? There is a second way, but it's riskier.** Under **Xbox sign-in** you can pick **Code from Microsoft**: the app shows a
-code and you type it at microsoft.com/link. It's much more experimental than the Xbox app.
+code and you type it at microsoft.com/link. It's much more experimental than the Xbox app. **Xbox ➜ PC works with it:** a tester moved their Series S saves to PC this way.
 **Sending with a code is the riskiest way**, because it changes saves on your Xbox, and nobody has tried it on a real Xbox yet.
 Microsoft will show "Minecraft for Android". This isn't official and your account could be at risk, but we found no reports of anyone
 getting banned for it so far. The **Xbox app is the recommended way**. On Linux the code is the only way.
