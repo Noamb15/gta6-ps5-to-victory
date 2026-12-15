@@ -596,5 +596,3 @@ The app shows **"Made by Noamb15"** at the bottom; clicking it opens [@BusiNoam 
 Next to it are links to this repo and to [Ko-fi](https://ko-fi.com/noamb15). If this tool helped you, you can support it there:
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L01R5S8A)
-
-libertycity.net: [Noamb15](https://libertycity.net/user/Noamb15/)
