@@ -209,7 +209,8 @@ pub fn running(exes: &[&str]) -> Option<String> {
     exes.iter().find(|e| is_running(e)).map(|e| e.to_string())
 }
 
-/// True when a program with this exe name is running (Windows: tasklist).
+/// True when a program with this exe name is running (Windows: tasklist; Linux: /proc, where Wine's
+/// programs show up too).
 pub fn is_running(exe: &str) -> bool {
     #[cfg(windows)]
     {
@@ -223,8 +224,13 @@ pub fn is_running(exe: &str) -> bool {
             return String::from_utf8_lossy(&o.stdout).to_lowercase().contains(&format!("\"{}\"", exe.to_lowercase()));
         }
     }
-    let _ = exe;
-    false
+    #[cfg(target_os = "linux")]
+    return crate::places::runs_in(Path::new("/proc"), exe);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = exe;
+        false
+    }
 }
 
 /// A direct emulator's (VODKA's, LarpCity's, ...) container folder inside `target` (its data folder, the folder

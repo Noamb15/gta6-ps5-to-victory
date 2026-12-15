@@ -3,6 +3,7 @@
 
 use crate::victory::Emu;
 use crate::victory_to_ps5::{Console, Options, Pack};
+use crate::xbox::SignIn;
 use crate::{emu_to_emu, ps5_to_victory, victory_to_ps5, xbox, Error, Log, Result};
 use std::path::{Path, PathBuf};
 
@@ -63,6 +64,10 @@ pub const USAGE: &str = "GTA VI save converter: PS5 <-> Xbox <-> any PC emulator
         Quit GTA VI on the Xbox first.
         BETA: experimental. Xbox -> PC works in game; PC -> Xbox worked for one tester so far.
         It uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.
+  --code          Xbox only: sign in with a code at microsoft.com/link instead of the Xbox app (always used
+                  on Linux). Much more experimental, and sending with it is riskier than downloading.
+                  Microsoft will show \"Minecraft for Android\". This isn't official and your account could
+                  be at risk, but we found no reports of anyone getting banned for it so far.
 
   its saves:      a data folder, a save folder or a save zip. - (or nothing) = the one on this PC.
   where to save:  Victory: your game's Saves folder (or a .zip name). Mandy: any folder (or a .zip name).
@@ -115,20 +120,20 @@ pub fn ps5_options(flags: &[String]) -> Options {
 /// One conversion, any direction. `source`: the PC saves (None = the emulator's on this PC); `ps5`: the
 /// decrypted PS5 save (the saves when coming from the PS5, the template when going to it). Returns the
 /// result's path, how many saves, the skipped ones, and the "what next" text.
-pub fn convert(from: Side, to: Side, ps5: Option<&Path>, source: Option<&Path>, target: &Path, opts: Options, log: Log) -> Result<(PathBuf, usize, Vec<String>, String)> {
+pub fn convert(from: Side, to: Side, ps5: Option<&Path>, source: Option<&Path>, target: &Path, opts: Options, how: SignIn, log: Log) -> Result<(PathBuf, usize, Vec<String>, String)> {
     let backups = |p: Option<&Path>| p.map(Path::to_path_buf).unwrap_or_else(xbox::default_backup_dir);
     match (from, to) {
         (Side::Ps5, Side::Ps5) => Err(Error::user("Both sides are the PS5. Pick a PC emulator on one side.")),
         (Side::Xbox, Side::Xbox) => Err(Error::user("Both sides are the Xbox. Pick the PS5 or a PC emulator on one side.")),
         (Side::Xbox, Side::Pc(e)) => {
-            let d = xbox::download(&backups(source), log)?;
+            let d = xbox::download(how, &backups(source), log)?;
             let (slots, skipped) = emu_to_emu::check_saves(&d.saves, log)?;
             let o = ps5_to_victory::deliver(slots, skipped, target, e, "Xbox", log)?;
             Ok((o.zip, o.converted, o.skipped, ps5_to_victory::next_steps(e)))
         }
         (Side::Xbox, Side::Ps5) => {
             let ps5 = ps5.ok_or_else(|| Error::user("Choose your decrypted PS5 save zip (from YOUR PS5)."))?;
-            let d = xbox::download(&backups(source), log)?;
+            let d = xbox::download(how, &backups(source), log)?;
             log("");
             let o = victory_to_ps5::run(ps5, Some(&d.zip), target, opts, log)?;
             let (main, more) = victory_to_ps5::next_steps(opts, o.converted);
@@ -137,13 +142,13 @@ pub fn convert(from: Side, to: Side, ps5: Option<&Path>, source: Option<&Path>, 
         (Side::Ps5, Side::Xbox) => {
             let ps5 = ps5.ok_or_else(|| Error::user("Choose your decrypted PS5 save."))?;
             let (slots, skipped) = ps5_to_victory::convert_ps5(ps5, log)?;
-            let o = xbox::send(slots, skipped, target, "PS5", log)?;
+            let o = xbox::send(how, slots, skipped, target, "PS5", log)?;
             Ok((o.zip, o.converted, o.skipped, xbox::NEXT_STEPS.to_string()))
         }
         (Side::Pc(e), Side::Xbox) => {
             let (slots, skipped) = emu_to_emu::read_checked(source, e, log)?;
             let what = if e == Emu::Other { "emulator" } else { e.display() };
-            let o = xbox::send(slots, skipped, target, what, log)?;
+            let o = xbox::send(how, slots, skipped, target, what, log)?;
             Ok((o.zip, o.converted, o.skipped, xbox::NEXT_STEPS.to_string()))
         }
         (Side::Ps5, Side::Pc(e)) => {
@@ -186,7 +191,7 @@ fn emu_flag(flags: &[String]) -> Result<Option<Emu>> {
 /// ones and the "what next" text.
 pub fn run(all: &[String], cwd: &Path, log: Log) -> Result<(PathBuf, usize, Vec<String>, String)> {
     let (args, flags) = split(all);
-    let known_flag = |f: &str| ["--normal-ps5", "--per-save", "--all-in-one"].contains(&f) || Emu::from_key(f).is_some();
+    let known_flag = |f: &str| ["--normal-ps5", "--per-save", "--all-in-one", "--code"].contains(&f) || Emu::from_key(f).is_some();
     if let Some(bad) = flags.iter().find(|f| !known_flag(f)) {
         return Err(usage_error(&format!("Unknown option: {}", bad)));
     }
@@ -206,6 +211,11 @@ pub fn run(all: &[String], cwd: &Path, log: Log) -> Result<(PathBuf, usize, Vec<
         },
         None => return Err(usage_error("Say what to convert.")),
     };
+    let code = flags.iter().any(|f| f == "--code");
+    if code && from != Side::Xbox && to != Side::Xbox {
+        return Err(usage_error("--code is only for the Xbox."));
+    }
+    let how = if code { SignIn::Code } else { SignIn::usual() };
     log(&format!("GTA VI  {} save -> {}\n", from.display(), to.display()));
     let (ps5, source, target) = match (from, to) {
         (Side::Ps5, _) => (path(rest), None, path(rest + 1)),
@@ -228,5 +238,5 @@ pub fn run(all: &[String], cwd: &Path, log: Log) -> Result<(PathBuf, usize, Vec<
         Some(t) => t,
         None => default_target(to, cwd)?,
     };
-    convert(from, to, ps5.as_deref(), source.as_deref(), &target, opts, log)
+    convert(from, to, ps5.as_deref(), source.as_deref(), &target, opts, how, log)
 }

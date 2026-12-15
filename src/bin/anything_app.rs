@@ -8,12 +8,14 @@
 //!   PC -> PS5:  your PC saves (found by themselves), your decrypted PS5 save (the template), save as
 //!   PC -> PC:   your PC saves (found by themselves), then where they go
 //!   Xbox -> ...: the folder for the Xbox backup, then as above; ... -> Xbox: the saves, then that folder
+//! For the Xbox there are two ways to sign in: the Xbox app on this PC (recommended), or a code from Microsoft
+//! (riskier; the only way on Linux).
 //! Victory gets a zip for F1 > IMPORT SAVE, Mandy a zip for Saves > Restore; every other emulator gets the
 //! saves straight into its save folder (after a backup, never while it runs).
 //! Command line (no window): GTA6-Save-to-Anything.exe <from> <to> ... (like gta6save.exe; the log is
 //! written next to the result).
 
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[path = "../gui/m3.rs"]
 mod m3;
@@ -24,13 +26,16 @@ mod viewer;
 
 use gta6save::cli::{self, Side};
 use gta6save::victory::Emu;
-use gta6save::xbox;
+use gta6save::xbox::{self, SignIn};
+use gta6save::xbox_code;
 use gta6save::victory_to_ps5::{self, Console, Options, Pack};
 use std::path::{Path, PathBuf};
 use ui::{Converter, Dialogs, Done, Job, Look, Settings};
 
 const XBOX_READ_WARNING: &str = "Xbox to PC works in game, for Xbox Series X and Series S; Xbox to PS5 is not tested on a real PS5 yet. It uses Xbox Live in a way Microsoft doesn't officially support, so it may stop working. Downloading only READS your Xbox cloud saves: it never changes anything on your Xbox. Use it at your own risk.";
 const XBOX_SEND_WARNING: &str = "Sending PC saves to a real Xbox worked for one tester so far. It uses Xbox Live in a way Microsoft doesn't officially support. Sending REPLACES saves on your Xbox, and if something goes wrong your Xbox may not load them. All your Xbox cloud saves are backed up first: keep that zip. Use it at your own risk.";
+const XBOX_CODE_WARNING: &str = "Much more experimental than the Xbox app's sign-in. Microsoft will show \"Minecraft for Android\". This isn't official and your account could be at risk, but we found no reports of anyone getting banned for it so far. It only downloads: it never changes anything on your Xbox.";
+const XBOX_CODE_SEND_WARNING: &str = "Sending REPLACES saves on your Xbox, so it is riskier than downloading, and the code sign-in is much more experimental than the Xbox app. Microsoft will show \"Minecraft for Android\". This isn't official and your account could be at risk, but we found no reports of anyone getting banned for it so far. All your Xbox cloud saves are backed up first: keep that zip.";
 const APP_NAME: &str = "GTA VI Save to Anything";
 const NOT_A_SAVE: &str = "That doesn't look like a GTA VI save from a PC emulator, or a decrypted PS5 save.";
 
@@ -58,7 +63,16 @@ struct App {
     dest: String,
     xbox: String,
     opts: Options,
+    how: SignIn,
     settings: Settings,
+}
+
+/// The choice cards, in the order they are shown.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Card {
+    Console,
+    Files,
+    SignIn,
 }
 
 /// The sides in the dropdowns' order: the PS5, the Xbox, then every emulator.
@@ -91,6 +105,22 @@ fn opts_from(settings: &Settings) -> Options {
 }
 
 impl App {
+    fn cards(&self) -> Vec<Card> {
+        let mut v = Vec::new();
+        if self.to == Side::Ps5 {
+            v.extend([Card::Console, Card::Files]);
+        }
+        // on Linux there is no Xbox app, so nothing to choose
+        if (self.from == Side::Xbox) != (self.to == Side::Xbox) && cfg!(windows) && !ui::linux_look() {
+            v.push(Card::SignIn);
+        }
+        v
+    }
+    /// True when this run signs in to the Xbox with a code.
+    fn with_code(&self) -> bool {
+        (self.from == Side::Xbox) != (self.to == Side::Xbox) && self.how == SignIn::Code
+    }
+
     fn steps(&self) -> Vec<Step> {
         match (self.from, self.to) {
             (Side::Ps5, Side::Ps5) | (Side::Xbox, Side::Xbox) => vec![],
@@ -130,7 +160,7 @@ impl App {
         let Side::Pc(e) = self.to else { return String::new() };
         let d = self.settings.get(&self.dest_key());
         // up to v3.2.1-beta the app pointed JustCity at Darner's folder: don't go on using that one
-        let wrong = self.to == Side::Pc(Emu::JustCity) && Emu::darner_default().is_some_and(|f| Path::new(&d).starts_with(f));
+        let wrong = self.to == Side::Pc(Emu::JustCity) && Emu::in_darner_default(Path::new(&d));
         if !d.is_empty() && !wrong && Path::new(&d).is_dir() {
             return d;
         }
@@ -195,10 +225,16 @@ impl App {
             let Some(p) = d.open_zip(&title, &start) else { return false };
             if victory_to_ps5::zip_kind(Path::new(&p)).is_none() {
                 d.warn(APP_NAME, NOT_A_SAVE);
+                if d.in_app {
+                    return false; // the message is in the app itself: show it instead of the file window
+                }
                 continue;
             }
             if self.use_source(&p, d) {
                 return true;
+            }
+            if d.in_app {
+                return false;
             }
         }
     }
@@ -215,6 +251,9 @@ impl App {
             };
             if self.use_ps5(&p, d) {
                 return true;
+            }
+            if d.in_app {
+                return false;
             }
         }
     }
@@ -235,6 +274,9 @@ impl App {
             let Some(p) = p else { return false };
             if self.use_source(&p, d) {
                 return true;
+            }
+            if d.in_app {
+                return false;
             }
         }
     }
@@ -298,9 +340,17 @@ impl App {
 
     fn step_text(&self, s: Step) -> (String, String) {
         match (s, self.from, self.to) {
+            (Step::Xbox, Side::Xbox, _) if self.with_code() => (
+                "Your Xbox cloud saves".into(),
+                "On the Xbox: save, quit GTA VI and wait a minute for the cloud sync. When you press Convert you get a code to type at microsoft.com/link. Your cloud saves are downloaded and kept as a backup zip in this folder.".into(),
+            ),
             (Step::Xbox, Side::Xbox, _) => (
                 "Your Xbox cloud saves".into(),
                 "Sign in to the Xbox app on this PC with the account you play GTA VI on. On the Xbox: save, quit GTA VI and wait a minute for the cloud sync. Your cloud saves are downloaded and kept as a backup zip in this folder.".into(),
+            ),
+            (Step::Xbox, _, _) if self.with_code() => (
+                "Send to your Xbox".into(),
+                "Quit GTA VI on the Xbox first. When you press Send to Xbox you get a code to type at microsoft.com/link. The saves replace the same slots there, so your Xbox needs a save in each slot you bring over. Your Xbox cloud saves are backed up to this folder first.".into(),
             ),
             (Step::Xbox, _, _) => (
                 "Send to your Xbox".into(),
@@ -360,26 +410,38 @@ impl App {
 
 impl Converter for App {
     fn look(&self) -> Look {
-        let mut options = Vec::new();
-        if self.to == Side::Ps5 {
-            options.push((
-                "Your PS5",
-                "Decides the steps you get for putting the saves on your PS5.",
-                vec!["Jailbroken PS5 (Garlic Save Manager)", "Normal PS5 (garlicsaves.com)"],
-            ));
-            options.push((
-                "Files",
-                "garlicsaves.com encrypts one save at a time, so \"One zip per save\" fits it. Garlic's IMPORT takes them all at once.",
-                vec!["All in one zip", "One zip per save"],
-            ));
-        }
+        let options = self
+            .cards()
+            .into_iter()
+            .map(|c| match c {
+                Card::Console => (
+                    "Your PS5",
+                    "Decides the steps you get for putting the saves on your PS5.",
+                    vec!["Jailbroken PS5 (Garlic Save Manager)", "Normal PS5 (garlicsaves.com)"],
+                ),
+                Card::Files => (
+                    "Files",
+                    "garlicsaves.com encrypts one save at a time, so \"One zip per save\" fits it. Garlic's IMPORT takes them all at once.",
+                    vec!["All in one zip", "One zip per save"],
+                ),
+                Card::SignIn => (
+                    "Xbox sign-in",
+                    "The Xbox app is the tested way. A code works without the Xbox app, but it is riskier.",
+                    vec!["Xbox app on this PC (recommended)", "Code from Microsoft (riskier)"],
+                ),
+            })
+            .collect();
         Look {
             window_title: APP_NAME,
             title: "GTA VI Save to Anything",
             subtitle: "Moves your GTA VI story saves between your PS5, your Xbox and 16 PC emulators, or from one emulator to another.",
             chip: "PS5 ⇄ XBOX ⇄ 16 PC EMULATORS",
-            banner: if self.to == Side::Xbox {
+            banner: if self.to == Side::Xbox && self.with_code() {
+                Some(("Sending with a code is the riskiest way", XBOX_CODE_SEND_WARNING, true))
+            } else if self.to == Side::Xbox {
                 Some(("Xbox support is experimental (BETA), but it works", XBOX_SEND_WARNING, true))
+            } else if self.with_code() {
+                Some(("Signing in with a code is riskier", XBOX_CODE_WARNING, true))
             } else if self.from == Side::Xbox {
                 Some(("Xbox support is BETA: experimental", XBOX_READ_WARNING, true))
             } else {
@@ -480,7 +542,7 @@ impl Converter for App {
         if self.from == Side::Xbox && self.to == Side::Xbox {
             return Some("Both sides are the Xbox. Pick the PS5 or a PC emulator under From or To.".into());
         }
-        if (self.from == Side::Xbox || self.to == Side::Xbox) && !xbox::app_installed() {
+        if (self.from == Side::Xbox || self.to == Side::Xbox) && !self.with_code() && !xbox::app_installed() {
             return Some("Install the Xbox app from the Microsoft Store and sign in with the account you play GTA VI on.".into());
         }
         if self.from == self.to && self.from != Side::Pc(Emu::Other) {
@@ -507,7 +569,32 @@ impl Converter for App {
         }
         None
     }
-    fn confirm(&self) -> Option<(String, String)> {
+    fn confirm(&self) -> Option<(String, String, &'static str)> {
+        if self.with_code() && self.to == Side::Xbox {
+            let better = if cfg!(windows) { " The Xbox app's sign-in is the recommended way." } else { "" };
+            return Some((
+                "Send with a code? (riskiest)".to_string(),
+                format!(
+                    "{}\n\nThis REPLACES the same story save slots on your Xbox, which is riskier than downloading.{} If something goes wrong, your Xbox may not load them.\n\n\
+                     First, all your Xbox cloud saves are backed up to:\n{}\nKeep that zip: it is how you undo this.\n\n\
+                     GTA VI must be closed on your Xbox.\n\n\
+                     You get a code to type on Microsoft's own page. The saves are sent right after you sign in. This app never sees your password, and it forgets the sign-in when it's done.",
+                    xbox_code::WARNING, better, self.xbox
+                ),
+                "Get a code and send",
+            ));
+        }
+        if self.with_code() {
+            let better = if cfg!(windows) { "The Xbox app's sign-in is the recommended way.\n\n" } else { "" };
+            return Some((
+                "Sign in with a code?".to_string(),
+                format!(
+                    "{}\n\n{}You get a code to type on Microsoft's own page. This app never sees your password, and it forgets the sign-in when it's done.",
+                    xbox_code::WARNING, better
+                ),
+                "Get a code",
+            ));
+        }
         (self.to == Side::Xbox).then(|| {
             (
                 "Send to your Xbox? (BETA)".to_string(),
@@ -519,12 +606,13 @@ impl Converter for App {
                      GTA VI must be closed on your Xbox.\n\nUse it at your own risk. Send now?",
                     self.xbox
                 ),
+                "Yes, send",
             )
         })
     }
 
     fn job(&self) -> Job {
-        let (from, to, opts) = (self.from, self.to, self.opts);
+        let (from, to, opts, how) = (self.from, self.to, self.opts, self.how);
         let ps5 = (!self.ps5.is_empty()).then(|| PathBuf::from(&self.ps5));
         let source = if from == Side::Xbox {
             (!self.xbox.is_empty()).then(|| PathBuf::from(&self.xbox))
@@ -536,7 +624,7 @@ impl Converter for App {
             Side::Xbox => &self.xbox,
             Side::Pc(_) => &self.dest,
         });
-        Box::new(move |log| cli::convert(from, to, ps5.as_deref(), source.as_deref(), &target, opts, log).map(|(p, n, skipped, _)| (p, n, skipped)))
+        Box::new(move |log| cli::convert(from, to, ps5.as_deref(), source.as_deref(), &target, opts, how, log).map(|(p, n, skipped, _)| (p, n, skipped)))
     }
     fn route(&self) -> (usize, usize) {
         (side_index(self.from), side_index(self.to))
@@ -584,13 +672,19 @@ impl Converter for App {
         self.refill(); // the chosen PS5 zip stays: it is the same file either way (the saves, or the template)
     }
     fn option(&self, i: usize) -> usize {
-        match i {
-            0 => (self.opts.console == Console::Normal) as usize,
-            _ => (self.opts.pack == Pack::PerSave) as usize,
+        match self.cards().get(i) {
+            Some(Card::Console) => (self.opts.console == Console::Normal) as usize,
+            Some(Card::Files) => (self.opts.pack == Pack::PerSave) as usize,
+            Some(Card::SignIn) => (self.how == SignIn::Code) as usize,
+            None => 0,
         }
     }
     fn set_option(&mut self, i: usize, choice: usize) {
-        if i == 0 {
+        let Some(card) = self.cards().get(i).copied() else { return };
+        if card == Card::SignIn {
+            // not remembered: the app always opens with the recommended way
+            self.how = if choice == 1 { SignIn::Code } else { SignIn::App };
+        } else if card == Card::Console {
             let old_name = self.opts.out_name();
             self.opts = Options::for_console(if choice == 1 { Console::Normal } else { Console::Jailbroken });
             self.settings.set("console", if choice == 1 { "normal" } else { "jailbroken" });
@@ -659,7 +753,7 @@ fn main() {
         to = if from == Side::Ps5 { Side::Pc(Emu::Victory) } else { Side::Ps5 };
     }
     let opts = opts_from(&settings);
-    let mut app = App { from, to, ps5: String::new(), source: String::new(), out: String::new(), dest: String::new(), xbox: String::new(), opts, settings };
+    let mut app = App { from, to, ps5: String::new(), source: String::new(), out: String::new(), dest: String::new(), xbox: String::new(), opts, how: if ui::linux_look() { SignIn::Code } else { SignIn::usual() }, settings };
     app.refill();
     if let Some(p) = args.first().filter(|p| Path::new(p).exists()) {
         // a save was dropped onto the .exe: a PS5 save starts PS5 -> (the last emulator)
@@ -676,5 +770,7 @@ fn main() {
             _ => {}
         }
     }
-    let _ = ui::run(app);
+    if let Err(e) = ui::run(app) {
+        ui::no_window(&e.to_string());
+    }
 }

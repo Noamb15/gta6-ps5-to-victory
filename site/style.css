@@ -168,3 +168,8 @@ footer p { max-width: 85ch; }
   .say h3 { padding: .3rem 0 0 3rem; min-height: 2.3rem; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.btn.alt { background: none; color: var(--pink); box-shadow: inset 0 0 0 2px var(--pink); }
+.btn.alt:hover { background: #ffc4df22; color: #ffc4df; }
+.get .btn + .btn { margin-top: .7rem; }
+.gets { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.6rem; }
+.guide .gets .btn { margin-top: 0; }

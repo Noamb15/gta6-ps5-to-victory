@@ -1,0 +1,61 @@
+# Builds the Linux app and tries it on several Linux systems, with made-up saves and a pretend Xbox cloud.
+# The finished file is kept with the run ("linux-app"); it is the one put in a release.
+name: Linux app
+on:
+  pull_request:
+    paths: ["src/**", "assets/**", "Cargo.*", ".github/workflows/linux.yml", ".github/linux/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target x86_64-unknown-linux-gnu && rustup default stable
+      - run: cargo test --release --locked --lib
+      - name: Make the sample saves
+        run: mkdir samples && GTA6SAVE_SAMPLES="$PWD/samples" cargo test --release --locked --lib make_samples -- --ignored
+      - name: Build for glibc 2.31 and newer (Debian 11, Ubuntu 20.04, SteamOS 3, ...)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install -q cargo-zigbuild==0.25.0 ziglang==0.17.1
+          export PATH="$RUNNER_TEMP/zig/bin:$PATH"
+          export CARGO_ZIGBUILD_ZIG_PATH="$RUNNER_TEMP/zig/bin/python-zig"
+          cargo zigbuild --release --locked --target x86_64-unknown-linux-gnu.2.31 --bin GTA6-Save-to-Anything --bin gta6save
+      - name: Pack
+        run: |
+          d=GTA6-Save-to-Anything; mkdir "$d"
+          cp target/x86_64-unknown-linux-gnu/release/{GTA6-Save-to-Anything,gta6save} LICENSE assets/linux/FONTS.md "$d/"
+          chmod 755 "$d/GTA6-Save-to-Anything" "$d/gta6save"
+          tar --owner=0 --group=0 -czf GTA6-Save-to-Anything-linux.tar.gz "$d"
+          sha256sum GTA6-Save-to-Anything-linux.tar.gz
+      - uses: actions/upload-artifact@v7
+        with: { name: linux-app, path: GTA6-Save-to-Anything-linux.tar.gz }
+      - uses: actions/upload-artifact@v7
+        with: { name: samples, path: samples }
+  try:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: "ubuntu:20.04", get: "apt-get update -q && apt-get install -yq python3 xvfb libgl1-mesa-dri libgl1 libegl1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 ca-certificates" }
+          - { system: "ubuntu:24.04", get: "apt-get update -q && apt-get install -yq python3 xvfb weston libgl1-mesa-dri libgl1 libegl1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 ca-certificates" }
+          - { system: "fedora:latest", get: "dnf install -yq python3 xorg-x11-server-Xvfb weston mesa-dri-drivers mesa-libGL mesa-libEGL libxkbcommon-x11 libXcursor libXi libXrandr tar gzip" }
+          - { system: "archlinux:latest", get: "pacman -Syu --noconfirm python xorg-server-xvfb weston mesa libxkbcommon-x11 libxcursor libxi libxrandr" }
+    container: "${{ matrix.system }}"
+    steps:
+      - run: ${{ matrix.get }}
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: got }
+      - run: tar -xzf got/linux-app/GTA6-Save-to-Anything-linux.tar.gz
+      - run: python3 -u .github/linux/try.py GTA6-Save-to-Anything got/samples shots
+      - id: name
+        if: always()
+        run: echo "name=$(echo '${{ matrix.system }}' | tr ':' '-')" >> "$GITHUB_OUTPUT"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "shots-${{ steps.name.outputs.name }}", path: shots }

@@ -15,6 +15,8 @@
 //! (Save Garage's Xbox cloud support by LotteWS, the Xbox app on Windows). Microsoft doesn't offer this to
 //! other apps, so it may stop working.
 //!
+//! There is a second, riskier sign-in, with a code instead of the Xbox app (xbox_code.rs).
+//!
 //! With GTA6SAVE_FAKE_XBOX_CLOUD set to a folder, a local stand-in for the service (xbox_fake.rs) answers
 //! instead: the tests use it.
 
@@ -161,7 +163,7 @@ pub struct Req {
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
     pub sign: bool,
-    /// ask the Xbox app for a new sign-in token (after a 401)
+    /// get a new sign-in token (after a 401)
     pub refresh: bool,
     /// use a new connection (after one failed)
     pub fresh: bool,
@@ -190,11 +192,47 @@ pub fn app_installed() -> bool {
     std::env::var_os("LOCALAPPDATA").map(|l| Path::new(&l).join("Packages").join(XBOX_APP).is_dir()).unwrap_or(false)
 }
 
-/// Signs in with the Xbox app's account on this PC.
-pub fn connect(log: Log) -> Result<Box<dyn Transport>> {
+/// How to sign in to the Xbox account.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SignIn {
+    /// through the Xbox app on this PC (Windows): the recommended way
+    App,
+    /// with a code at microsoft.com/link (xbox_code.rs): riskier
+    Code,
+}
+
+impl SignIn {
+    /// The recommended way on this system.
+    pub fn usual() -> SignIn {
+        if cfg!(windows) { SignIn::App } else { SignIn::Code }
+    }
+    /// Whose account it is, for messages.
+    fn whose(self) -> &'static str {
+        match self {
+            SignIn::App => "the Xbox app's account",
+            SignIn::Code => "signed in with a code",
+        }
+    }
+    /// How to check it is the right account.
+    fn check(self) -> &'static str {
+        match self {
+            SignIn::App => "Check the Xbox app on this PC.",
+            SignIn::Code => "If not, convert again and sign in with the other one.",
+        }
+    }
+}
+
+/// Signs in to the account.
+pub fn connect(how: SignIn, log: Log) -> Result<Box<dyn Transport>> {
     if let Some(dir) = std::env::var_os(FAKE_ENV) {
         log("(test mode: a local stand-in for the Xbox cloud answers)");
+        if how == SignIn::Code {
+            crate::xbox_code::fake_wait(log)?;
+        }
         return Ok(Box::new(crate::xbox_fake::FakeCloud::open(Path::new(&dir))?));
+    }
+    if how == SignIn::Code {
+        return Ok(Box::new(crate::xbox_code::CodeSignIn::start(log)?));
     }
     #[cfg(windows)]
     {
@@ -202,8 +240,7 @@ pub fn connect(log: Log) -> Result<Box<dyn Transport>> {
     }
     #[cfg(not(windows))]
     {
-        let _ = log;
-        Err(Error::user("Xbox cloud saves need Windows with the Xbox app."))
+        Err(Error::user("The Xbox app only runs on Windows: sign in with a code instead."))
     }
 }
 
@@ -723,8 +760,8 @@ fn safe_name(s: &str) -> String {
 
 /// Where Xbox backups go when no folder was chosen: Documents\GTA6 Save to Anything\Xbox backups.
 pub fn default_backup_dir() -> PathBuf {
-    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    home.join("Documents").join("GTA6 Save to Anything").join("Xbox backups")
+    crate::places::user_folder("Documents")
+        .unwrap_or_else(|| PathBuf::from(".")).join("GTA6 Save to Anything").join("Xbox backups")
 }
 
 /// Writes a backup zip of every cloud container (each file as it came, its list entry, manifest and version),
@@ -787,11 +824,14 @@ fn when(ts: u64) -> String {
 /// Said at the start of every Xbox run.
 const BETA_NOTE: &str = "BETA: Xbox support is experimental. Getting saves from an Xbox to a PC works in game;\nsending PC saves to a real Xbox worked for one tester so far.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n";
 
-pub fn download(backup_dir: &Path, log: Log) -> Result<Downloaded> {
+pub fn download(how: SignIn, backup_dir: &Path, log: Log) -> Result<Downloaded> {
     log(BETA_NOTE);
-    let mut cloud = Cloud::new(connect(log)?);
+    if how == SignIn::Code {
+        log(crate::xbox_code::WARNING);
+    }
+    let mut cloud = Cloud::new(connect(how, log)?);
     let gamertag = cloud.gamertag();
-    log(&format!("Signed in as {} (the Xbox app's account).", gamertag));
+    log(&format!("Signed in as {} ({}).", gamertag, how.whose()));
     log("Reading GTA VI's cloud saves...");
     let snap = cloud.snapshot(log)?;
     let mut saves = BTreeMap::new();
@@ -804,8 +844,9 @@ pub fn download(backup_dir: &Path, log: Log) -> Result<Downloaded> {
     // nothing to bring over: stop before writing anything (a download never changes the cloud, so no backup is needed)
     if saves.is_empty() {
         return Err(Error::user(format!(
-            "There are no GTA VI story saves in {}'s Xbox cloud saves.\n\nOn your Xbox: save in GTA VI, quit the game and wait a minute for the cloud sync,\nthen try again. (Is this the account you play GTA VI on? Check the Xbox app on this PC.)",
-            gamertag
+            "There are no GTA VI story saves in {}'s Xbox cloud saves.\n\nOn your Xbox: save in GTA VI, quit the game and wait a minute for the cloud sync,\nthen try again. (Is this the account you play GTA VI on? {})",
+            gamertag,
+            how.check()
         )));
     }
     let stamp = chrono::Local::now().format("%Y-%m-%d %H-%M-%S");
@@ -842,21 +883,24 @@ fn remember_lock(dir: &Path, xuid: &str, ext: &str, uploaded: bool) {
     let _ = std::fs::write(lock_path(dir), json!({"xuid": xuid, "ext": ext, "uploaded": uploaded}).to_string());
 }
 
+const NO_STORY_TO_REPLACE: &str = "Your Xbox has no GTA VI story saves in the cloud yet, so there is nothing to replace.\n\nOn your Xbox: start GTA VI, make a manual save in each slot you want to bring over,\nquit the game and wait a minute, then press Convert again.";
+
 /// Sends finished saves (name, Xbox save bytes) to the Xbox's cloud saves, replacing the same slots there.
 /// `what` names where they came from ("PS5", "VODKA", ...), for the backup's name.
-const NO_STORY_TO_REPLACE: &str = "Your Xbox has no GTA VI story saves in the cloud yet, so there is nothing to replace.\n\nOn your Xbox: start GTA VI, make a manual save in each slot you want to bring over,\nquit the game and wait a minute, then press Convert again. (Is this the account you play GTA VI on?\nCheck the Xbox app on this PC.)";
-
-pub fn send(slots: Vec<(String, Vec<u8>)>, mut skipped: Vec<String>, backup_dir: &Path, what: &str, log: Log) -> Result<Outcome> {
+pub fn send(how: SignIn, slots: Vec<(String, Vec<u8>)>, mut skipped: Vec<String>, backup_dir: &Path, what: &str, log: Log) -> Result<Outcome> {
     log(BETA_NOTE);
-    let mut cloud = Cloud::new(connect(log)?);
+    if how == SignIn::Code {
+        log(crate::xbox_code::WARNING);
+    }
+    let mut cloud = Cloud::new(connect(how, log)?);
     let gamertag = cloud.gamertag();
     let xuid = cloud.xuid();
-    log(&format!("Signed in as {} (the Xbox app's account).", gamertag));
+    log(&format!("Signed in as {} ({}).", gamertag, how.whose()));
     release_leftover(&mut cloud, backup_dir, log);
 
     // before touching anything: the Xbox must already have story saves (only existing slots are replaced)
     if !cloud.list()?.iter().any(|c| c.get("fileName").and_then(|n| n.as_str()).map(|n| n.len() >= 4 && n[..4].eq_ignore_ascii_case("SARC")).unwrap_or(false)) {
-        return Err(Error::user(NO_STORY_TO_REPLACE));
+        return Err(Error::user(format!("{}\n(Is this the account you play GTA VI on? {})", NO_STORY_TO_REPLACE, how.check())));
     }
 
     // the cloud's lock: while another device (the Xbox running GTA VI) holds it, wait a little
@@ -878,6 +922,10 @@ pub fn send(slots: Vec<(String, Vec<u8>)>, mut skipped: Vec<String>, backup_dir:
             Err(e) => {
                 if cloud.unlock(false).is_ok() {
                     let _ = std::fs::remove_file(lock_path(backup_dir));
+                }
+                if how == SignIn::Code {
+                    let other = if cfg!(windows) { "\nUse the Xbox app's sign-in instead." } else { "" };
+                    return Err(Error::user(format!("{}\n\nNothing on your Xbox was changed. Microsoft may not let the code sign-in send saves.{}", e, other)));
                 }
                 return Err(e);
             }
@@ -913,6 +961,10 @@ pub fn send(slots: Vec<(String, Vec<u8>)>, mut skipped: Vec<String>, backup_dir:
                 zip.to_string_lossy()
             ));
             Ok(Outcome { zip, converted: n, skipped })
+        }
+        Err((e, _)) if how == SignIn::Code => {
+            let other = if cfg!(windows) { "\nThe Xbox app's sign-in is the recommended way." } else { "" };
+            Err(Error::user(format!("{}\n\nIf it keeps failing, Microsoft may not let the code sign-in send saves.{}", e, other)))
         }
         Err((e, _)) => Err(e),
     }
@@ -1037,4 +1089,40 @@ fn send_locked(
         sent += 1;
     }
     Ok((zip, sent))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The whole write path with the code sign-in, over real HTTP to the fake cloud: lock, upload, update, read
+    /// back, unlock.
+    #[test]
+    fn the_code_sign_in_can_replace_a_save() {
+        let dir = std::env::temp_dir().join(format!("gta6save-code-send-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("atoms")).unwrap();
+        let old = new_uuid();
+        std::fs::write(dir.join("atoms").join(format!("{}.bin", old.to_lowercase())), b"old").unwrap();
+        let state = json!({"xuid": "123", "gamertag": "T", "lock": null, "next_etag": 5, "pending": {},
+            "containers": [{"fileName": "SARC0000,savedGame", "displayName": "SARC0000", "etag": "\"1\"", "atoms": [{"name": DATA, "atom": format!("{},binary", old)}]}]});
+        std::fs::write(dir.join("state.json"), state.to_string()).unwrap();
+        let mut c = Cloud::new(Box::new(crate::xbox_code::tests::signed_in(&dir)));
+        let before = c.snapshot(&mut |_| {}).unwrap();
+        assert_eq!(before[0].atoms[0].2, b"old");
+        // without the lock nothing can be written
+        assert!(c.upload_atom(b"x").is_err());
+        c.try_lock("mine").unwrap().unwrap();
+        let data: Vec<u8> = (0..BLOCK + 1000).map(|i| (i % 251) as u8).collect(); // two blocks
+        let new = c.upload_atom(&data).unwrap();
+        let atoms = [(DATA.to_string(), new)];
+        assert!(c.update(&before[0], &atoms, "\"0\"").is_err(), "another version in the cloud must stop it");
+        assert_eq!(c.snapshot(&mut |_| {}).unwrap()[0].atoms[0].2, b"old");
+        c.update(&before[0], &atoms, &before[0].etag).unwrap();
+        assert!(c.snapshot(&mut |_| {}).unwrap()[0].atoms[0].2 == data);
+        c.unlock(true).unwrap();
+        let end: Value = serde_json::from_slice(&std::fs::read(dir.join("state.json")).unwrap()).unwrap();
+        assert!(end["lock"].is_null() && end["last_release_uploaded"] == true);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

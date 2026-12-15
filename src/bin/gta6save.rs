@@ -9,6 +9,7 @@
 use gta6save::cli::{self, Side};
 use gta6save::victory::Emu;
 use gta6save::victory_to_ps5::{Console, Options};
+use gta6save::xbox::{self, SignIn};
 use gta6save::Error;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -91,7 +92,7 @@ fn sides() -> Vec<Side> {
 fn side_label(s: Side) -> String {
     match s {
         Side::Ps5 => "PS5 (a decrypted save from Garlic Save Manager)".to_string(),
-        Side::Xbox => "Xbox Series X|S (its cloud saves, through the Xbox app on this PC) - BETA".to_string(),
+        Side::Xbox => "Xbox Series X|S (its cloud saves) - BETA".to_string(),
         Side::Pc(Emu::Victory) => "Victory (F1 > IMPORT SAVE)".to_string(),
         Side::Pc(Emu::Mandy) => "Mandy (Leonida launcher > Saves > Restore)".to_string(),
         Side::Pc(Emu::Other) => "Another emulator with the same save files (you choose its data folder)".to_string(),
@@ -149,11 +150,38 @@ fn interactive() -> i32 {
         let Some(s) = ask_path(&q, found.is_some()) else { return 2 };
         source = if s.is_empty() { found } else { Some(PathBuf::from(s)) };
     }
+    let mut how = SignIn::usual();
+    if from == Side::Xbox || to == Side::Xbox {
+        if cfg!(windows) {
+            println!("How do you want to sign in to your Xbox account?");
+            println!("  1) the Xbox app on this PC (recommended)");
+            println!("  2) a code from Microsoft, without the Xbox app (much more experimental, riskier)\n");
+            how = loop {
+                match ask("Type 1 or 2 and press Enter: ").as_deref() {
+                    None => return 2,
+                    Some("1") => break SignIn::App,
+                    Some("2") => break SignIn::Code,
+                    _ => println!("  Please type 1 or 2."),
+                }
+            };
+        }
+        if how == SignIn::Code {
+            println!("\n{}", gta6save::xbox_code::WARNING);
+            if to == Side::Xbox {
+                println!("Sending with a code is riskier than downloading, because it changes saves on your Xbox.");
+            }
+            if ask("Press Enter to go on (or close this window to stop): ").is_none() {
+                return 2;
+            }
+        }
+        println!();
+    }
     if from == Side::Xbox || to == Side::Xbox {
         println!("BETA: Xbox support is experimental. Getting saves from an Xbox to a PC works in game;\nsending PC saves to a real Xbox worked for one tester so far.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n");
         println!(
-            "Xbox: this uses the account signed in to the Xbox app on this PC (the one you play GTA VI on).\nOn the Xbox: save, quit GTA VI and wait a minute for the cloud sync. A backup of your Xbox cloud\nsaves goes to {} first.",
-            gta6save::xbox::default_backup_dir().to_string_lossy()
+            "Xbox: {} (the one you play GTA VI on).\nOn the Xbox: save, quit GTA VI and wait a minute for the cloud sync. A backup of your Xbox cloud\nsaves goes to {} first.",
+            if how == SignIn::Code { "this uses the account you sign in to with the code" } else { "this uses the account signed in to the Xbox app on this PC" },
+            xbox::default_backup_dir().to_string_lossy()
         );
         if to == Side::Xbox {
             println!("The saves replace the same slots on your Xbox: it needs a save in each slot you bring over.");
@@ -215,7 +243,7 @@ fn interactive() -> i32 {
         opts = Options::for_console(console);
     }
     println!("\nGTA VI  {} save -> {}\n", from.display(), to.display());
-    let r = cli::convert(from, to, ps5.as_deref(), source.as_deref(), &target, opts, &mut log).map(|(_, _, _, next)| next);
+    let r = cli::convert(from, to, ps5.as_deref(), source.as_deref(), &target, opts, how, &mut log).map(|(_, _, _, next)| next);
     let code = report(r);
     pause();
     code
