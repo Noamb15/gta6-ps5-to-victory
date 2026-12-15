@@ -13,6 +13,7 @@ pub mod emu_to_emu;
 pub mod files;
 pub mod inspect;
 pub mod params;
+pub mod places;
 pub mod ps5_to_victory;
 pub mod victory;
 pub mod victory_to_ps5;
@@ -20,6 +21,8 @@ pub mod victory_to_ps5;
 pub mod web;
 #[cfg(not(target_family = "wasm"))]
 pub mod xbox;
+#[cfg(not(target_family = "wasm"))]
+pub mod xbox_code;
 #[cfg(not(target_family = "wasm"))]
 pub mod xbox_fake;
 
@@ -71,7 +74,10 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Where log lines go (the console, a window, or a log file).
 pub type Log<'a> = &'a mut dyn FnMut(&str);
 
-/// A path as text, with Windows separators.
+/// A path as text, the way this system writes it (Windows: with backslashes).
 pub fn show_path(p: &std::path::Path) -> String {
+    if cfg!(unix) {
+        return p.to_string_lossy().to_string();
+    }
     p.to_string_lossy().replace('/', "\\")
 }

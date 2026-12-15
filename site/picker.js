@@ -23,25 +23,30 @@
   }
   const close = (t) => `Close ${name(t)} and the game, then press <b>Convert</b>.`;
 
+  const SIGNIN = `Choose how to sign in. <b>Xbox app (recommended):</b> sign in to it on this PC. <b>Code from Microsoft (riskier, the only way on Linux):</b> the app shows a code to type at microsoft.com/link. Microsoft will show "Minecraft for Android". This isn't official and your account could be at risk, but we found no reports of anyone getting banned for it so far.`;
   function plan(f, t) {
     if (f === "ps5" && t === "xbox") return { page: "xbox", steps: [
       "Export your PS5 save <b>decrypted</b> with Garlic Save Manager or garlicsaves.com.",
       "On your Xbox, quit GTA VI. It needs a save in each slot you bring over.",
+      SIGNIN + " Sending with a code is the riskiest way, because it changes saves on your Xbox.",
       `${open(f, t)} Choose the PS5 zip and press <b>Send to Xbox</b>.`],
       warn: "<b>BETA.</b> PC saves worked on a real Xbox; PS5 saves are sent the same way, but nobody has tried that yet. Sending replaces saves there. All your Xbox cloud saves are backed up first: keep that zip." };
     if (t === "xbox") return { page: "xbox", steps: [
       "On your Xbox, quit GTA VI. It needs a save in each slot you bring over.",
+      SIGNIN + " Sending with a code is the riskiest way, because it changes saves on your Xbox.",
       `${open(f, t)} ${take(f)}`,
       "Press <b>Send to Xbox</b>, then start GTA VI on the Xbox and load your save."],
       warn: "<b>BETA, but it works.</b> A tester sent a PC save to a real Xbox and played it. Sending replaces saves there. All your Xbox cloud saves are backed up first: keep that zip." };
     if (f === "xbox" && t === "ps5") return { page: "xbox", steps: [
       "On your Xbox, save in GTA VI, quit the game and wait a minute.",
       "Export your PS5 save <b>decrypted</b>. The app uses it as the template.",
+      SIGNIN,
       `${open(f, t)} Choose the PS5 zip, convert, and import the result on your PS5.`],
       warn: "<b>BETA.</b> The files convert correctly, but nobody has loaded one on a real PS5 yet. It only reads your Xbox saves." };
     if (f === "xbox") return { page: "xbox", steps: [
       "On your Xbox, save in GTA VI, quit the game and wait a minute.",
-      `Sign in to the Xbox app on this PC. ${open(f, t)} ${close(t)}`,
+      SIGNIN,
+      `${open(f, t)} ${close(t)}`,
       into(t)],
       warn: t === "vodka" ? "<b>BETA, but it works.</b> 10 real Xbox saves were moved to VODKA and one was played. It only reads your Xbox saves."
         : "<b>BETA.</b> Moving real Xbox saves was played in VODKA, which uses the same files. It only reads your Xbox saves." };
@@ -78,7 +83,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const isPs5 = (k) => k === "ps5";
   const imports = (k) => k === "victory" || k === "mandy";
-  const onlyApp = (f, t) => f === "xbox" || t === "xbox" ? "Xbox works only in the app, because a web page can't reach your Xbox saves."
+  const onlyApp = (f, t) => f === "xbox" || t === "xbox" ? "Xbox works only in the app, because Microsoft blocks websites from the Xbox sign-in and saves."
     : t === "other" ? "This one works only in the app, because it first checks how your emulator keeps its saves." : "";
   const chosen = {};                          // box id -> { paths: {"/in/...": File}, root, saves }
   let jail = true, done = null;
@@ -88,7 +93,7 @@
     if (!worker) {
       worker = new Worker("convert.js");
       worker.onmessage = ({ data }) => { calls.get(data.id)?.(data); calls.delete(data.id); };
-      worker.onerror = () => { for (const f of calls.values()) f({ result: { error: "Your browser could not start the converter. Update your browser, or use the Windows app." }, log: "" }); calls.clear(); worker = null; };
+      worker.onerror = () => { for (const f of calls.values()) f({ result: { error: "Your browser could not start the converter. Update your browser, or use the app." }, log: "" }); calls.clear(); worker = null; };
     }
     return new Promise((ok) => { const id = ++nextId; calls.set(id, ok); worker.postMessage({ id, args, files }); });
   }

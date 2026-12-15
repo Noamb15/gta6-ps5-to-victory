@@ -16,6 +16,8 @@ It works with a **jailbroken PS5** (Garlic Save Manager) and, through [garlicsav
 
 ## **[⬇ Download GTA6-Save-to-Anything.exe](https://github.com/Noamb15/gta6-save-to-anything/releases/latest/download/GTA6-Save-to-Anything.exe)**
 
+**On Linux: [⬇ Download GTA6-Save-to-Anything-linux.tar.gz](https://github.com/Noamb15/gta6-save-to-anything/releases/latest/download/GTA6-Save-to-Anything-linux.tar.gz)** ([how to open it](#on-linux))
+
 **Don't want to download anything? [Convert in your browser](https://noamb15.github.io/gta6-save-to-anything/).** It works for the PS5 and the 16 PC
 emulators, with picture steps, and your saves stay on your computer. Xbox works only in the app.
 
@@ -97,7 +99,7 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
 ## What you need
 
 1. One of the emulators above with GTA VI working (for PC ➜ PC, both of them). For the Xbox (BETA): the **Xbox app** on this PC,
-   signed in with the account you play GTA VI on (see [Xbox Series X|S (BETA)](#xbox-series-xs-beta)).
+   signed in with the account you play GTA VI on, or the riskier sign-in with a code (see [Xbox Series X|S (BETA)](#xbox-series-xs-beta)).
 2. For anything with a PS5: **your PS5 save, decrypted** with **Garlic Save Manager** (the `PPSA38500_saves_dec.zip` it gives you),
    or with [garlicsaves.com](https://garlicsaves.com/decrypt). No need to unzip it. See [Get your decrypted PS5 save](#get-your-decrypted-ps5-save).
 
@@ -132,6 +134,15 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
 
 > **"Windows protected your PC"?** The app isn't code-signed (that costs money), so Windows warns about every new `.exe`.
 > Click **More info** ➜ **Run anyway**. All the code is in this repo, and you can build the `.exe` yourself (see [Build it yourself](#build-it-yourself)).
+
+### On Linux
+
+1. Download **[GTA6-Save-to-Anything-linux.tar.gz](https://github.com/Noamb15/gta6-save-to-anything/releases/latest/download/GTA6-Save-to-Anything-linux.tar.gz)**, right-click it and extract it.
+2. In the new folder, right-click **`GTA6-Save-to-Anything`** and choose **Run as a Program** (on some desktops, double-click it).
+
+The app itself doesn't need Wine. It looks for saves in the emulators' Linux folders and in Wine, Proton, Steam, Lutris, Heroic and Bottles folders.
+If it doesn't find yours, press **Choose…**. Everything works like on Windows, except the Xbox sign-in: there is no Xbox app on Linux,
+so it uses the [riskier sign-in with a code](#xbox-series-xs-beta). It needs a 64-bit PC and glibc 2.31 or newer (Debian 11, Ubuntu 20.04 and later).
 
 ## How the saves get into each emulator
 
@@ -222,6 +233,18 @@ you play GTA VI on**. GTA VI doesn't need to be on your PC.
 **How it signs in:** the app asks the **Xbox app** to sign each request, the same way PC games use your Xbox account.
 It **never sees your password**, and it only reads and writes **GTA VI's** cloud saves, nothing else on your account.
 
+**No Xbox app? There is a second way, but it's riskier.** Under **Xbox sign-in** you can pick **Code from Microsoft**: the app shows a
+code and you type it at microsoft.com/link. It's much more experimental than the Xbox app.
+**Sending with a code is the riskiest way**, because it changes saves on your Xbox, and nobody has tried it on a real Xbox yet.
+Microsoft will show "Minecraft for Android". This isn't official and your account could be at risk, but we found no reports of anyone
+getting banned for it so far. The **Xbox app is the recommended way**. On Linux the code is the only way.
+
+1. Under **Xbox sign-in** pick **Code from Microsoft (riskier)**, press the button, read the warning and go on.
+2. The app shows a code. Open microsoft.com/link, type it, and sign in with the account you play GTA VI on. Only type a code that the app on your own screen shows you.
+3. Go back to the app. It does the rest, and forgets the sign-in when it's done.
+
+The [website](https://noamb15.github.io/gta6-save-to-anything/) can't do the Xbox part: Microsoft blocks websites from this sign-in and from the Xbox saves.
+
 ### Xbox ➜ PC or PS5
 
 1. On your Xbox: **save** in GTA VI, **quit the game**, and wait a minute so the save goes up to the cloud.
@@ -242,7 +265,7 @@ Before it changes anything, the app **backs up all your Xbox cloud saves** to a 
 so your Xbox can't write at the same time. After sending, it **reads every save back** and checks it byte for byte.
 Your profile and settings files on the Xbox stay as they are.
 
-Before sending, the app asks **"Send to your Xbox? (BETA)"** and only goes on if you click **Yes**.
+Before sending, the app asks **"Send to your Xbox? (BETA)"** and only goes on if you confirm.
 
 **To undo:** pick **From: Another emulator**, press **Zip…** and choose the backup zip
 (the one named `… before … import …`; dropping it on the window works too),
@@ -476,6 +499,7 @@ Between two PC emulators nothing needs rebuilding: all of them use the Xbox layo
 exactly the `0` and `1` files of the emulators. The app talks to the Xbox cloud service the way the console does, and every request is signed
 by the Xbox app's own sign-in, in a small PowerShell helper started inside the Xbox app ([`src/xbox_broker.ps1`](src/xbox_broker.ps1)).
 That helper only signs requests for GTA VI's cloud saves of the signed-in account, and your sign-in never leaves it.
+With the code sign-in, the app signs the same requests itself ([`src/xbox_code.rs`](src/xbox_code.rs)) and forgets the sign-in when it's done.
 
 Safety checks on every run:
 - It reads the saves already in the place it writes to, and stops if their layout isn't the one it knows.
@@ -493,6 +517,8 @@ Everything is written in **Rust**:
 | [`src/emu_to_emu.rs`](src/emu_to_emu.rs) | PC ➜ PC |
 | [`src/xbox.rs`](src/xbox.rs) | the Xbox: downloading and sending the cloud saves, the backups, the lock |
 | [`src/xbox_broker.ps1`](src/xbox_broker.ps1) | the helper that signs the Xbox requests with the Xbox app's sign-in |
+| [`src/xbox_code.rs`](src/xbox_code.rs) | the Xbox sign-in with a code: it only touches GTA VI's cloud saves |
+| [`src/places.rs`](src/places.rs) | where folders are on Windows and Linux |
 | [`src/xbox_fake.rs`](src/xbox_fake.rs) | a stand-in for the Xbox cloud, used only by the tests |
 | [`src/victory.rs`](src/victory.rs) | the emulators: where each keeps its saves, the save layout and slot files |
 | [`src/cli.rs`](src/cli.rs) | the command line |
@@ -543,6 +569,7 @@ This was only possible thanks to:
   GTA VI's Xbox cloud saves can be downloaded and sent back from a Windows PC, signed by the Xbox app. The Xbox support here
   (BETA) follows what they found: the Xbox app's sign-in and the cloud save requests. The code is this repo's own: no Save Garage
   code is copied.
+- **[ardax12](https://github.com/ardax12)**: [xbox-cloud-save-downloader](https://github.com/ardax12/xbox-cloud-save-downloader) (MIT), which showed how the sign-in with a code works.
 - **Microsoft's Xbox app** for Windows: its sign-in signs the Xbox requests, so this tool never sees your password.
 - **[PortWatch](https://portwatch-vi.xyz/)**: its ranking of the PC builds picked which emulators this supports.
 - **[egui / eframe](https://github.com/emilk/egui)** (app window), **[rfd](https://github.com/PolyMeilex/rfd)** (file dialogs) and the Rust crates `zip`, `sha2`, `aes`, `ctr`, `serde_json`, `flate2` and `chrono`, all MIT / Apache-2.0.

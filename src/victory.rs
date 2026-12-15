@@ -2,6 +2,7 @@
 //! this PC's Victory saves and profile.
 
 use crate::asav::{joaat_signed, put_u32};
+use crate::places::{self, env_dir};
 use crate::{Error, Log, Result};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -221,6 +222,17 @@ impl Emu {
     }
     /// Where its data folder usually is, for messages.
     pub fn data_hint(self) -> &'static str {
+        if cfg!(unix) {
+            return match self {
+                Emu::Vodka => "usually ~/.local/share/vodka/data",
+                Emu::LarpCity => "usually ~/.local/share/larp/data",
+                Emu::VictoryXmem => "local/data in your VIctory-xmem folder",
+                Emu::Victory | Emu::VictoryRx580 | Emu::VictoryBogdy => "usually ~/.local/share/victory-proton/profiles/<profile>/data, or AppData/Local in its Wine folder",
+                Emu::ReVictoryRdna3 | Emu::KestrelNext | Emu::MiniXs | Emu::LarpAmd => "the data folder next to its .exe, or AppData/Local in its Wine folder",
+                Emu::ReVictory | Emu::Leila | Emu::ReVive | Emu::Mandy | Emu::JustCity | Emu::Darner => "usually AppData/Local in its Wine folder",
+                Emu::Other => "the folder that holds 7952987A",
+            };
+        }
         match self {
             Emu::Victory | Emu::VictoryXmem | Emu::VictoryRx580 => "usually %LOCALAPPDATA%\\victory\\data",
             Emu::ReVictory => "usually %LOCALAPPDATA%\\revictory\\data",
@@ -241,23 +253,27 @@ impl Emu {
     /// The data folders (the ones holding 7952987A) to look in, in order.
     pub fn data_dirs(self) -> Vec<PathBuf> {
         match self {
-            Emu::Victory | Emu::VictoryXmem | Emu::VictoryRx580 => victory_data_dirs(),
+            Emu::VictoryXmem => linux_xmem_dirs().into_iter().chain(victory_data_dirs()).collect(),
+            Emu::VictoryRx580 => linux_profile_dirs("simo").into_iter().chain(victory_data_dirs()).collect(),
+            Emu::Victory => victory_data_dirs(),
             Emu::ReVictory => env_dir("VICTORY_DATA_DIR").into_iter().chain(local(&["revictory", "data"])).collect(),
             Emu::ReVictoryRdna3 => larp_data_dirs(&["ReVictory-RDNA3"]),
             Emu::KestrelNext => {
                 // like kestrel-next itself: the older %LOCALAPPDATA%\larp\data only while its own folder isn't there
                 let mut v: Vec<PathBuf> = env_dir("KN_DATA_DIR").into_iter().collect();
                 v.extend(unzip_places(&["kestrel-next"]));
-                let own = local(&["kestrel-next", "data"]);
-                let legacy = local(&["larp", "data"]).filter(|_| own.as_ref().is_some_and(|o| !o.exists()));
-                v.extend(own);
-                v.extend(legacy);
+                for l in places::app_data().into_iter().filter_map(|a| a.local) {
+                    let own = l.join("kestrel-next").join("data");
+                    let legacy = (!own.exists()).then(|| l.join("larp").join("data"));
+                    v.push(own);
+                    v.extend(legacy);
+                }
                 v
             }
             Emu::Leila => leila_data_dirs(),
             Emu::ReVive => revive_data_dirs(),
             Emu::VictoryBogdy => {
-                let mut v: Vec<PathBuf> = local(&["VIctoryBogdy", "data"]).into_iter().collect();
+                let mut v = local(&["VIctoryBogdy", "data"]);
                 v.extend(victory_data_dirs());
                 v
             }
@@ -279,9 +295,9 @@ impl Emu {
     pub fn save_folder(self) -> Option<PathBuf> {
         saves_in(self.data_dirs())
     }
-    /// Darner's own default data folder, %LOCALAPPDATA%\darner\data.
-    pub fn darner_default() -> Option<PathBuf> {
-        local(&["darner", "data"])
+    /// True for a path in Darner's own default data folder, %LOCALAPPDATA%\darner\data.
+    pub fn in_darner_default(path: &Path) -> bool {
+        local(&["darner", "data"]).iter().any(|d| path.starts_with(d))
     }
     /// The data folder on this PC that already has GTA VI's title folder (7952987A) in it, or None.
     pub fn data_folder(self) -> Option<PathBuf> {
@@ -289,14 +305,38 @@ impl Emu {
     }
 }
 
-/// A set (non-empty) environment variable as a path.
-fn env_dir(k: &str) -> Option<PathBuf> {
-    std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from)
+/// %LOCALAPPDATA%\<parts...> (on Linux: in every Wine folder that has an AppData)
+fn local(parts: &[&str]) -> Vec<PathBuf> {
+    places::app_data().into_iter().filter_map(|a| a.local).map(|l| parts.iter().fold(l, |p, s| p.join(s))).collect()
 }
 
-/// %LOCALAPPDATA%\<parts...>
-fn local(parts: &[&str]) -> Option<PathBuf> {
-    env_dir("LOCALAPPDATA").map(|l| parts.iter().fold(l, |p, s| p.join(s)))
+/// Linux: ~/.local/share/<parts...>, where the emulators' own Linux scripts keep their saves.
+fn linux_data(parts: &[&str]) -> Option<PathBuf> {
+    places::data_home().filter(|_| cfg!(unix)).map(|d| parts.iter().fold(d, |p, s| p.join(s)))
+}
+
+/// Linux: the saves of victory-proton's profiles (a profile is one Victory build), the one called `first` first.
+fn linux_profile_dirs(first: &str) -> Vec<PathBuf> {
+    let Some(p) = linux_data(&["victory-proton", "profiles"]) else { return Vec::new() };
+    let mut names: Vec<String> = std::fs::read_dir(&p).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+    names.sort_by_key(|n| (n != first, n.clone()));
+    names.into_iter().map(|n| p.join(n).join("data")).collect()
+}
+
+/// Linux: VIctory-xmem keeps its saves in local/data of the folder it was installed to.
+fn linux_xmem_dirs() -> Vec<PathBuf> {
+    if cfg!(unix) { home_places().into_iter().map(|p| p.join("VIctory-xmem").join("local").join("data")).collect() } else { Vec::new() }
+}
+
+/// The folders in the home folder where people unzip things.
+fn home_places() -> Vec<PathBuf> {
+    let Some(u) = places::home() else { return Vec::new() };
+    let mut v: Vec<PathBuf> = ["Desktop", "Downloads", "Documents", "Games"].iter().map(|s| u.join(s)).collect();
+    if cfg!(unix) {
+        v.extend(places::user_folder("Downloads"));
+        v.push(u);
+    }
+    v
 }
 
 /// Victory's data folders, like in Victory itself: a set VICTORY_DATA_DIR, VICTORY_HOME\data, then the
@@ -304,6 +344,7 @@ fn local(parts: &[&str]) -> Option<PathBuf> {
 pub fn victory_data_dirs() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = env_dir("VICTORY_DATA_DIR").into_iter().collect();
     v.extend(env_dir("VICTORY_HOME").map(|h| h.join("data")));
+    v.extend(linux_profile_dirs("victory"));
     v.extend(local(&["victory", "data"]));
     v
 }
@@ -313,6 +354,8 @@ pub fn victory_data_dirs() -> Vec<PathBuf> {
 /// unzip them (Desktop, Downloads, Documents, Games, C:\Games, the drive roots).
 pub fn larp_data_dirs(folders: &[&str]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = env_dir("LARP_DATA_DIR").into_iter().collect();
+    out.extend(env_dir("LARP_HOME").filter(|_| cfg!(unix)).map(|h| h.join("data")));
+    out.extend(linux_data(&["larp", "data"]));
     out.extend(local(&["larp", "data"]));
     out.extend(unzip_places(folders));
     out
@@ -322,14 +365,9 @@ pub fn larp_data_dirs(folders: &[&str]) -> Vec<PathBuf> {
 /// C:\Games, the drive roots).
 fn unzip_places(folders: &[&str]) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    let mut places: Vec<PathBuf> = Vec::new();
-    if let Some(u) = env_dir("USERPROFILE") {
-        for sub in ["Desktop", "Downloads", "Documents", "Games"] {
-            places.push(u.join(sub));
-        }
-    }
-    for p in ["C:\\Games", "D:\\Games", "E:\\Games", "C:\\", "D:\\", "E:\\"] {
-        places.push(PathBuf::from(p));
+    let mut places = home_places();
+    if !cfg!(unix) {
+        places.extend(["C:\\Games", "D:\\Games", "E:\\Games", "C:\\", "D:\\", "E:\\"].map(PathBuf::from));
     }
     for p in places {
         for f in folders {
@@ -343,12 +381,12 @@ fn unzip_places(folders: &[&str]) -> Vec<PathBuf> {
 /// %APPDATA%\Leila\config.json), then its default %LOCALAPPDATA%\Leila\data.
 pub fn leila_data_dirs() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = env_dir("LEILA_DATA_DIR").into_iter().collect();
-    let config = env_dir("APPDATA").map(|a| a.join("Leila").join("config.json"));
-    if let Some(text) = config.and_then(|c| std::fs::read_to_string(c).ok()) {
+    for a in places::app_data() {
+        let Some(text) = a.roaming.as_ref().and_then(|r| std::fs::read_to_string(r.join("Leila").join("config.json")).ok()) else { continue };
         let install = serde_json::from_str::<serde_json::Value>(&text)
             .ok()
             .and_then(|v| v.get("install_dir").and_then(|d| d.as_str()).map(PathBuf::from));
-        out.extend(install.filter(|d| !d.as_os_str().is_empty()).map(|d| d.join("data")));
+        out.extend(install.filter(|d| !d.as_os_str().is_empty()).map(|d| a.real(&d).join("data")));
     }
     out.extend(local(&["Leila", "data"]));
     out
@@ -360,18 +398,19 @@ pub fn leila_data_dirs() -> Vec<PathBuf> {
 /// Last, the runtime's own default when it is started without the launcher, %LOCALAPPDATA%\VictoryX\data.
 pub fn revive_data_dirs() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = env_dir("VICTORYX_DATA_DIR").into_iter().collect();
-    let chosen = local(&["VictoryX", "launcher.toml"])
-        .and_then(|f| std::fs::read_to_string(f).ok())
-        .and_then(|t| toml_path(&t, "game_data_dir"));
-    if let Some(d) = chosen {
-        out.push(d);
-        return out;
+    for a in places::app_data() {
+        let Some(x) = a.local.as_ref().map(|l| l.join("VictoryX")) else { continue };
+        let chosen = std::fs::read_to_string(x.join("launcher.toml")).ok().and_then(|t| toml_path(&t, "game_data_dir"));
+        if let Some(d) = chosen {
+            out.push(a.real(&d));
+            continue;
+        }
+        out.push(x.join("game").join("data"));
+        if !x.join("game").exists() {
+            out.push(x.join("larp").join("data"));
+        }
+        out.push(x.join("data"));
     }
-    out.extend(local(&["VictoryX", "game", "data"]));
-    if local(&["VictoryX", "game"]).is_some_and(|g| !g.exists()) {
-        out.extend(local(&["VictoryX", "larp", "data"]));
-    }
-    out.extend(local(&["VictoryX", "data"]));
     out
 }
 
@@ -401,7 +440,8 @@ fn saves_in(dirs: Vec<PathBuf>) -> Option<PathBuf> {
 /// %APPDATA%\app.skuza.vodka\data, then vodka.exe's own default %LOCALAPPDATA%\larp\data.
 pub fn vodka_data_dirs() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = env_dir("LARP_DATA_DIR").into_iter().collect();
-    out.extend(env_dir("APPDATA").map(|a| a.join("app.skuza.vodka").join("data")));
+    out.extend(linux_data(&["vodka", "data"]));
+    out.extend(places::app_data().into_iter().filter_map(|a| a.roaming).map(|r| r.join("app.skuza.vodka").join("data")));
     out.extend(local(&["larp", "data"]));
     out
 }

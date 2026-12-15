@@ -20,9 +20,22 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::Arc;
 
+use gta6save::xbox_code;
+
 pub const X_URL: &str = "https://x.com/BusiNoam";
 pub const REPO_URL: &str = "https://github.com/Noamb15/gta6-save-to-anything";
 pub const KOFI_URL: &str = "https://ko-fi.com/noamb15";
+
+/// Linux: messages and questions are shown in the app itself (the desktop may have no program for them), and the
+/// fonts come with the app. Tests on Windows turn this on with GTA6SAVE_LINUX_LOOK=<the assets\linux folder>.
+pub fn linux_look() -> bool {
+    cfg!(unix) || std::env::var_os("GTA6SAVE_LINUX_LOOK").is_some()
+}
+
+/// Puts text on the clipboard (through egui).
+fn copy(ui: &egui::Ui, text: &str) {
+    ui.ctx().copy_text(text.to_string());
+}
 
 /// Opens a web page in the default browser (the standard Windows way, with a fallback).
 /// With GTA6SAVE_OPEN_LOG set (tests), the address is written to that file instead.
@@ -34,7 +47,7 @@ pub fn open_url(url: &str) {
         }
         return;
     }
-    if !shell_open(url) {
+    if !shell_open(url) && cfg!(windows) {
         let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
     }
 }
@@ -44,7 +57,7 @@ pub fn open_url(url: &str) {
 /// `/select,...` in quotes when the path has spaces, and Explorer then ignores it and opens Documents.
 pub fn reveal_in_explorer(path: &Path) {
     let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let file = full.to_string_lossy().replace('/', "\\");
+    let file = norm(&full);
     if let Some(log) = std::env::var_os("GTA6SAVE_OPEN_LOG") {
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
@@ -67,7 +80,7 @@ pub fn reveal_in_explorer(path: &Path) {
     }
     // the file is gone (or Explorer can't start): open its folder instead
     if let Some(dir) = full.parent() {
-        shell_open(&dir.to_string_lossy().replace('/', "\\"));
+        shell_open(&norm(dir));
     }
 }
 
@@ -85,8 +98,14 @@ fn shell_open(url: &str) -> bool {
 }
 
 #[cfg(not(windows))]
-fn shell_open(_url: &str) -> bool {
-    false
+fn shell_open(url: &str) -> bool {
+    match std::process::Command::new("xdg-open").arg(url).spawn() {
+        Ok(mut c) => {
+            std::thread::spawn(move || c.wait());
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 pub fn black(size: f32) -> FontId {
@@ -98,7 +117,7 @@ pub fn semibold(size: f32) -> FontId {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Settings (same JSON files as before, in %LOCALAPPDATA%\gta6-ps5-to-victory)
+// Settings (same JSON files as before, in %LOCALAPPDATA%\gta6-ps5-to-victory, or ~/.config)
 // ---------------------------------------------------------------------------------------------
 pub struct Settings {
     path: PathBuf,
@@ -107,8 +126,7 @@ pub struct Settings {
 
 impl Settings {
     pub fn load(name: &str) -> Self {
-        let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-        let path = base.join("gta6-ps5-to-victory").join(name);
+        let path = gta6save::places::settings_base().join("gta6-ps5-to-victory").join(name);
         let map = std::fs::read(&path)
             .ok()
             .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
@@ -129,11 +147,11 @@ impl Settings {
 }
 
 pub fn downloads() -> String {
-    std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Downloads").to_string_lossy().to_string()).unwrap_or_default()
+    gta6save::places::user_folder("Downloads").map(|d| d.to_string_lossy().to_string()).unwrap_or_default()
 }
 
 pub fn norm(p: &Path) -> String {
-    p.to_string_lossy().replace('/', "\\")
+    gta6save::show_path(p)
 }
 
 pub fn dir_of(p: &str) -> String {
@@ -155,11 +173,17 @@ pub struct TestScript {
     pub stay_open: bool,
     /// with `stay_open`: click these points of the window, one every 2 seconds (the real mouse isn't touched)
     pub clicks: Vec<(f32, f32)>,
+    /// with `stay_open`: take a picture this many seconds after the start ("shot-1.png", ...), then close after the last
+    pub shots_at: Vec<f32>,
+    shots_taken: usize,
+    started: Option<std::time::Instant>,
     /// how many input events of `clicks` were sent, and when the last click ended
     click_step: usize,
     click_wait: Option<std::time::Instant>,
     /// answer "No" to every confirm question (default: "Yes")
     pub decline: bool,
+    /// show questions in the window instead of answering them (for pictures and clicks)
+    pub real_questions: bool,
     /// answer a step that has both buttons with its "Zip..." button (from `open`) instead of "Folder..."
     pub zip_button: bool,
     /// choices to pick before anything else (index of the choice for each option card)
@@ -200,7 +224,9 @@ impl TestScript {
             clicks: v.get("clicks").and_then(|a| a.as_array()).map(|a| {
                 a.iter().filter_map(|p| Some((p.get(0)?.as_f64()? as f32, p.get(1)?.as_f64()? as f32))).collect()
             }).unwrap_or_default(),
+            shots_at: v.get("shots_at").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64().map(|n| n as f32)).collect()).unwrap_or_default(),
             decline: v.get("decline").and_then(|x| x.as_bool()).unwrap_or(false),
+            real_questions: v.get("real_questions").and_then(|x| x.as_bool()).unwrap_or(false),
             zip_button: v.get("zip_button").and_then(|x| x.as_bool()).unwrap_or(false),
             options: v.get("options").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as usize)).collect()).unwrap_or_default(),
             height: v.get("height").and_then(|x| x.as_f64()).map(|h| h as f32),
@@ -239,6 +265,10 @@ impl TestScript {
 
 pub struct Dialogs {
     pub test: Option<TestScript>,
+    /// messages are shown in the app itself, after the step that gave them
+    pub in_app: bool,
+    /// the messages waiting to be shown (title, text)
+    notes: Vec<(String, String)>,
     /// The app window. Every file window and message is attached to it, so it always opens in front of the
     /// app (and the app can't cover it while it waits for an answer).
     pub parent: Option<Parent>,
@@ -388,22 +418,11 @@ impl Dialogs {
                 if s.to_lowercase().ends_with(".zip") { s } else { format!("{}.zip", s) }
             })
     }
-    /// A Yes/No question. True only for Yes.
-    pub fn confirm(&mut self, title: &str, text: &str) -> bool {
-        if let Some(t) = &mut self.test {
-            t.asked.push(format!("confirm: {}", title));
-            return !t.decline;
-        }
-        let (parent, title, text) = (self.parent, title.to_string(), text.to_string());
-        on_own_thread(move || {
-            let mut m = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(&title).set_description(&text).set_buttons(rfd::MessageButtons::YesNo);
-            if let Some(p) = &parent {
-                m = m.set_parent(p);
-            }
-            m.show()
-        }) == Some(rfd::MessageDialogResult::Yes)
-    }
     pub fn warn(&mut self, title: &str, text: &str) {
+        if self.in_app && self.test.as_ref().is_none_or(|t| t.real_questions) {
+            self.notes.push((title.to_string(), text.to_string()));
+            return;
+        }
         if let Some(t) = &mut self.test {
             t.warnings.push(text.lines().next().unwrap_or("").to_string());
             return;
@@ -463,8 +482,8 @@ pub trait Converter {
     fn on_drop(&mut self, path: &str, d: &mut Dialogs);
     /// None when everything is chosen, otherwise what is missing.
     fn ready(&self) -> Option<String>;
-    /// A last Yes/No question before the job starts (title, text), or None.
-    fn confirm(&self) -> Option<(String, String)> {
+    /// A last Yes/No question before the job starts (title, text, the Yes button), or None.
+    fn confirm(&self) -> Option<(String, String, &'static str)> {
         None
     }
     fn job(&self) -> Job;
@@ -521,7 +540,11 @@ pub struct Shell<C: Converter> {
     look: Look,
     frames: u64,
     first_run_done: bool,
+    /// the question on screen (title, text, the Yes button)
+    question: Option<(String, String, &'static str)>,
     rx: Option<mpsc::Receiver<Msg>>,
+    /// a sign-in code is on screen: it was scrolled into view
+    code_seen: bool,
     log: String,
     show_log: bool,
     outcome: Option<Outcome>,
@@ -560,11 +583,13 @@ impl<C: Converter> Shell<C> {
         let shot = if test.as_ref().and_then(|t| t.shots_dir.as_ref()).is_some() { Shot::Opened } else { Shot::Idle };
         Shell {
             conv,
-            dialogs: Dialogs { test, parent: None },
+            dialogs: Dialogs { test, parent: None, in_app: linux_look(), notes: Vec::new() },
             look,
             frames: 0,
             first_run_done: false,
+            question: None,
             rx: None,
+            code_seen: false,
             log: String::new(),
             show_log: false,
             outcome: None,
@@ -594,11 +619,25 @@ impl<C: Converter> Shell<C> {
             self.dialogs.warn(self.look.window_title, &missing);
             return;
         }
-        if let Some((title, text)) = self.conv.confirm() {
-            if !self.dialogs.confirm(&title, &text) {
-                return;
+        if let Some((title, text, yes)) = self.conv.confirm() {
+            match self.dialogs.test.as_mut().filter(|t| !t.real_questions) {
+                Some(t) => {
+                    t.asked.push(format!("confirm: {}", title));
+                    if t.decline {
+                        return;
+                    }
+                }
+                None => {
+                    self.question = Some((title, text, yes));
+                    return;
+                }
             }
         }
+        self.go(ctx);
+    }
+
+    /// Starts the job (everything is chosen, and the question was answered with Yes).
+    fn go(&mut self, ctx: &egui::Context) {
         self.outcome = None;
         self.log.clear();
         let (tx, rx) = mpsc::channel();
@@ -713,6 +752,20 @@ impl<C: Converter> Shell<C> {
                 if self.conv.first_run(&mut self.dialogs) {
                     self.start(ctx);
                 }
+            }
+            let t = self.dialogs.test.as_mut().unwrap();
+            let since = t.started.get_or_insert_with(std::time::Instant::now).elapsed().as_secs_f32();
+            match t.shots_at.get(t.shots_taken) {
+                Some(at) if since >= *at => {
+                    t.shots_taken += 1;
+                    let name = format!("shot-{}.png", t.shots_taken);
+                    self.screenshot(ctx, &name);
+                }
+                None if !t.shots_at.is_empty() => {
+                    self.write_report();
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                _ => {}
             }
             return;
         }
@@ -941,6 +994,8 @@ impl<C: Converter> Shell<C> {
                 });
             });
 
+        self.questions(&ctx);
+
         // navigation rail
         let mut go_to = None;
         egui::Panel::left("rail")
@@ -987,6 +1042,74 @@ impl<C: Converter> Shell<C> {
                 });
             });
         });
+    }
+
+    /// The question or message on screen, over the app.
+    fn questions(&mut self, ctx: &egui::Context) {
+        let s = m3::scheme(ctx);
+        let asking = self.question.is_some();
+        let Some((title, text, yes)) = self.question.clone().or_else(|| self.dialogs.notes.first().map(|(t, x)| (t.clone(), x.clone(), "OK"))) else { return };
+        let mut answer: Option<bool> = None;
+        let modal = egui::Modal::new(egui::Id::unique("question"))
+            .backdrop_color(s.scrim)
+            .frame(egui::Frame::new().fill(s.surface_container_high).corner_radius(CornerRadius::same(m3::XL)).inner_margin(Margin::same(24)))
+            .show(ctx, |ui| {
+                ui.set_width(500.0);
+                ui.spacing_mut().item_spacing.y = 14.0;
+                m3::text(ui, title, m3::headline_small(), s.on_surface);
+                ui.add(egui::Label::new(RichText::new(text).font(m3::body_medium()).color(s.on_surface_variant)).wrap());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if m3::button(ui, ButtonKind::Filled, None, yes, true).clicked() {
+                        answer = Some(true);
+                    }
+                    if asking && m3::button(ui, ButtonKind::Text, None, "Cancel", true).clicked() {
+                        answer = Some(false);
+                    }
+                });
+            });
+        if modal.should_close() {
+            answer = answer.or(Some(false));
+        }
+        let Some(yes) = answer else { return };
+        if !asking {
+            self.dialogs.notes.remove(0);
+            return;
+        }
+        self.question = None;
+        if yes {
+            self.go(ctx);
+        }
+    }
+
+    /// The Xbox sign-in code, while Microsoft waits for the person.
+    fn code_card(&mut self, ui: &mut egui::Ui, w: &xbox_code::Waiting) {
+        let s = m3::scheme(ui.ctx());
+        let card = m3::card(ui, CardKind::Elevated, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            m3::text(ui, "Your Xbox sign-in code", m3::title_medium(), s.on_surface);
+            ui.label(RichText::new(&w.code).font(m3::bold(40.0)).color(s.primary));
+            m3::text(ui, "1.  Open microsoft.com/link, on this PC or on your phone, and type the code.", m3::body_medium(), s.on_surface);
+            m3::text(ui, "2.  Sign in with the account you play GTA VI on. Microsoft will show \"Minecraft for Android\".", m3::body_medium(), s.on_surface);
+            m3::text(ui, "3.  Come back here. The app goes on by itself.", m3::body_medium(), s.on_surface);
+            let left = w.until.saturating_duration_since(std::time::Instant::now()).as_secs().div_ceil(60);
+            m3::text(ui, format!("Waiting for you. The code works for {} more minute{}.", left, if left == 1 { "" } else { "s" }), m3::body_small(), s.on_surface_variant);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if m3::button(ui, ButtonKind::Filled, Some(icon::OPEN_EXTERNAL), "Open microsoft.com/link", true).clicked() {
+                    open_url(xbox_code::LINK);
+                }
+                if m3::button(ui, ButtonKind::Tonal, Some(icon::FILE), "Copy the code", true).clicked() {
+                    copy(ui, &w.code);
+                }
+                if m3::button(ui, ButtonKind::Text, None, "Cancel", true).clicked() {
+                    xbox_code::cancel();
+                }
+            });
+        });
+        if !self.code_seen {
+            self.code_seen = true;
+            ui.scroll_to_rect(card.response.rect, Some(Align::Max));
+        }
     }
 
     /// An M3 "exposed dropdown menu": a label, and an outlined field that opens the list.
@@ -1194,11 +1317,19 @@ impl<C: Converter> Shell<C> {
 
         // convert
         let busy = self.busy();
-        let label = if busy { "Converting…" } else { self.look.go_text };
+        let code = if busy { xbox_code::waiting() } else { None };
+        let label = match (busy, &code) {
+            (true, Some(_)) => "Waiting for your sign-in…",
+            (true, None) => "Converting…",
+            _ => self.look.go_text,
+        };
         if m3::button_sized(ui, ButtonKind::Hero, Some(if busy { icon::SYNC } else { icon::PLAY }), label, !busy, ui.available_width()).clicked() {
             self.start(ctx);
         }
-        if busy {
+        if let Some(w) = &code {
+            self.code_card(ui, w);
+        } else if busy {
+            self.code_seen = false;
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 m3::linear_progress(ui, None, None);
@@ -1315,10 +1446,46 @@ pub fn run<C: Converter + 'static>(conv: C) -> eframe::Result {
 // ---------------------------------------------------------------------------------------------
 // Setup: fonts and colors
 // ---------------------------------------------------------------------------------------------
+/// The fonts for Linux, which has no Segoe: Noto Sans, and Material Symbols for the icons.
+fn linux_fonts(fonts: &mut FontDefinitions) {
+    #[cfg(unix)]
+    let files: [Vec<u8>; 3] = [
+        include_bytes!("../../assets/linux/text.ttf").to_vec(),
+        include_bytes!("../../assets/linux/text-bold.ttf").to_vec(),
+        include_bytes!("../../assets/linux/icons.ttf").to_vec(),
+    ];
+    #[cfg(not(unix))]
+    let files = ["text.ttf", "text-bold.ttf", "icons.ttf"].map(|f| {
+        std::env::var_os("GTA6SAVE_LINUX_LOOK").and_then(|d| std::fs::read(PathBuf::from(d).join(f)).ok()).unwrap_or_default()
+    });
+    for (name, bytes) in ["noto", "noto-bold", "icons"].into_iter().zip(files) {
+        if !bytes.is_empty() {
+            fonts.font_data.insert(name.to_string(), Arc::new(FontData::from_owned(bytes)));
+        }
+    }
+    let mut add = |family: FontFamily, names: &[&str]| {
+        let fam = fonts.families.entry(family).or_default();
+        for (i, n) in names.iter().enumerate() {
+            fam.insert(i, n.to_string());
+        }
+    };
+    add(FontFamily::Proportional, &["noto", "icons"]);
+    add(FontFamily::Name("semibold".into()), &["noto-bold"]);
+    add(FontFamily::Name("black".into()), &["noto-bold"]);
+    add(FontFamily::Name("icons".into()), &["icons"]);
+    fonts.families.entry(FontFamily::Monospace).or_default().push("noto".to_string());
+}
+
 pub fn setup(ctx: &egui::Context, dark: bool) {
     let mut fonts = FontDefinitions::default();
+    if linux_look() {
+        linux_fonts(&mut fonts);
+    }
     let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
     let mut add = |name: &str, files: &[&str], family: FontFamily, first: bool| -> bool {
+        if linux_look() {
+            return false;
+        }
         for file in files {
             if let Ok(bytes) = std::fs::read(windir.join("Fonts").join(file)) {
                 fonts.font_data.insert(name.to_string(), Arc::new(FontData::from_owned(bytes)));
