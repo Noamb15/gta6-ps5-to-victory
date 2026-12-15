@@ -26,7 +26,7 @@ const XBOX: &str = "http://xboxlive.com";
 const MAX_REPLY: u64 = 64 * 1024 * 1024;
 /// What the person reads before they get a code.
 pub const WARNING: &str = "Microsoft will show \"Minecraft for Android\". This isn't official and your account could be at risk, but we found no reports of anyone getting banned for it so far.";
-pub const STOPPED: &str = "Stopped: the sign-in was cancelled. Nothing was downloaded.";
+pub const STOPPED: &str = "Stopped: the sign-in was cancelled. Nothing was downloaded or sent.";
 
 /// The code on screen while the person signs in.
 #[derive(Clone)]
@@ -293,7 +293,7 @@ impl CodeSignIn {
                 match j.get("error").and_then(|e| e.as_str()).unwrap_or("") {
                     "authorization_pending" => {}
                     "slow_down" => every += 5,
-                    "authorization_declined" | "access_denied" => return Err(Error::user("The sign-in was refused on Microsoft's page. Nothing was downloaded.")),
+                    "authorization_declined" | "access_denied" => return Err(Error::user("The sign-in was refused on Microsoft's page. Nothing was downloaded or sent.")),
                     "expired_token" | "code_expired" => return Err(Error::user("The code ran out before anyone signed in. Try again for a new one.")),
                     e => {
                         let e: String = e.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect();
