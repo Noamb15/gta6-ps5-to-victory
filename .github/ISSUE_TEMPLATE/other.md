@@ -9,7 +9,7 @@ assignees: ''
 **What's your question or problem?**
 
 
-**Which app and version?** (e.g. Victory-save-to-PS5.exe v2.1.3)
+**Which app and version?** (e.g. GTA6-Save-to-Anything.exe v3.4.1)
 
 
 **Anything else?** (Please don't paste account IDs or upload saves unless you're fine with everyone seeing them.)
