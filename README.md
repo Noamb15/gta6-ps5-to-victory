@@ -213,7 +213,7 @@ settings of the emulator you put them into stay as they are.
 >
 > - **Works: Xbox ➜ PC, for Xbox Series X and Series S** (both use the same Xbox cloud saves). 10 real story saves from an Xbox Series S were downloaded from the Xbox cloud and moved to VODKA.
 >   GTA VI lists all 10, and a save was loaded and played. That is one tester so far; the other emulators use the same files.
-> - **Works: PC ➜ Xbox.** A tester sent a Victory save to a real Xbox and played it. Achievements carry over too.
+> - **Works: PC ➜ Xbox.** Two testers sent their saves to a real Xbox, one from Victory and one from VODKA, and both worked. Achievements carry over too.
 > - **Not tested on a real console yet:** PS5 ➜ Xbox (it sends the same kind of save as PC ➜ Xbox) and Xbox ➜ PS5 (the files convert
 >   correctly, but nobody has loaded one on a PS5 yet).
 > - **Sending to the Xbox replaces saves there.** If something goes wrong, your Xbox may not load them. The app backs up
@@ -344,6 +344,7 @@ If a save is damaged and has no backup, that one save is skipped (it tells you w
 > # ✅ TESTED ON A REAL PS5
 > Saves made by this app were imported with Garlic Save Manager, then loaded and played on a real PS5
 > (story slots and the autosave), with the right names and progress in the game's load menu.
+> A save made from a **GarlicTransfer** zip was loaded on a real PS5 too.
 > Still **keep a backup of your original PS5 save** before you import, just in case.
 
 Pick your emulator under **From** and **PS5** under **To**.
