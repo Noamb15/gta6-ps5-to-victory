@@ -4,7 +4,8 @@
   const EMU = {
     victory: ["Victory", "zip"], mandy: ["Mandy (Leonida launcher)", "zip"], vodka: ["VODKA"], larpcity: ["LarpCity"], minixs: ["MiniXS"],
     larpamd: ["larp-amd"], bogdy: ["victory-bogdy"], justcity: ["JustCity"], xmem: ["VIctory-xmem"], darner: ["Darner"], revictory: ["ReVIctory"],
-    rdna3: ["ReVictory-RDNA3"], kestrel: ["kestrel-next"], rx580: ["victory-rx580"], leila: ["Leila"], revive: ["ReVive"], other: ["another emulator"],
+    rdna3: ["ReVictory-RDNA3"], kestrel: ["kestrel-next"], rx580: ["victory-rx580"], leila: ["Leila"], revive: ["ReVive"],
+    vodkardna: ["vodka-rdna"], darlinglucia: ["DarlingLucia"], gimmzy: ["Gimmzy"], other: ["another emulator"],
   };
   const PLAYED = ["victory", "mandy", "vodka", "justcity"];
   const $ = (id) => document.getElementById(id);
@@ -78,6 +79,7 @@
     bogdy: ["%LOCALAPPDATA%\\VIctoryBogdy\\data"], justcity: ["%LOCALAPPDATA%\\JustCity\\data"], xmem: ["%LOCALAPPDATA%\\victory\\data"], darner: ["%LOCALAPPDATA%\\darner\\data"],
     revictory: ["%LOCALAPPDATA%\\revictory\\data"], rdna3: ["%LOCALAPPDATA%\\larp\\data", "own"], kestrel: ["%LOCALAPPDATA%\\kestrel-next\\data", "own"], rx580: ["%LOCALAPPDATA%\\victory\\data"],
     leila: ["%LOCALAPPDATA%\\Leila\\data", "own"], revive: ["%LOCALAPPDATA%\\VictoryX\\game\\data"],
+    vodkardna: ["%APPDATA%\\app.vglalala.vodka-rdna\\data"], darlinglucia: ["%LOCALAPPDATA%\\DarlingLucia\\data"], gimmzy: ["%LOCALAPPDATA%\\larp\\data", "own"],
   };
   const DRAG = "<code>7952987A</code>";
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
