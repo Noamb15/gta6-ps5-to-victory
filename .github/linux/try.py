@@ -1,7 +1,7 @@
 """Uses the finished Linux app the way a person would: opens its window, finds saves, converts them, and moves them
 from and to a pretend Xbox cloud. Only made-up saves (make_samples in src/inspect.rs), in a home folder of its own.
 usage: try.py <folder of the app> <samples> <folder for pictures>"""
-import glob, json, os, shutil, subprocess, sys, time, uuid, zipfile
+import glob, json, os, shutil, subprocess, sys, tempfile, time, uuid, zipfile
 
 APP, SAMPLES, SHOTS = (os.path.abspath(p) for p in sys.argv[1:4])
 GUI, CLI = os.path.join(APP, "GTA6-Save-to-Anything"), os.path.join(APP, "gta6save")
@@ -136,14 +136,19 @@ x.terminate()
 
 # the same window on Wayland, where the system has Weston
 if shutil.which("weston"):
-    rt = os.path.join(T, "rt")
-    os.makedirs(rt, mode=0o700)
+    rt = tempfile.mkdtemp()          # not in T, which fresh() empties
     w = subprocess.Popen(["weston", "--backend=headless", "--renderer=gl", "--width=1400", "--height=1300", "--socket=wayland-77", "--idle-time=0"],
                          env=dict(os.environ, XDG_RUNTIME_DIR=rt), stderr=open(os.path.join(SHOTS, "weston.log"), "w"), stdout=subprocess.DEVNULL)
     if wait_for(os.path.join(rt, "wayland-77")):
         os.environ.pop("DISPLAY")
         fresh()
         window("On Wayland, PS5 to VODKA", {"route": [SIDE["ps5"], SIDE["vodka"]], "open": [PS5]}, "✓  4 saves moved", display={"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": "wayland-77"})
+        # a Wayland that doesn't work: the app goes on with X11
+        x = subprocess.Popen(["Xvfb", ":78", "-screen", "0", "1400x1300x24"], stderr=subprocess.DEVNULL)
+        wait_for("/tmp/.X11-unix/X78")
+        fresh()
+        window("Wayland broken, X11 used", {"route": [SIDE["ps5"], SIDE["vodka"]], "open": [PS5]}, "✓  4 saves moved", display={"WAYLAND_DISPLAY": "wayland-none", "XDG_RUNTIME_DIR": rt, "DISPLAY": ":78"})
+        x.terminate()
     else:
         report("On Wayland", ["weston didn't start, see weston.log"])
     w.terminate()

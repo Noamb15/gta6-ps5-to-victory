@@ -142,7 +142,7 @@ share their saves, and the app tells you so. (DelusionFix and bandaid aren't in 
 
 The app itself doesn't need Wine. It looks for saves in the emulators' Linux folders and in Wine, Proton, Steam, Lutris, Heroic and Bottles folders.
 If it doesn't find yours, press **Choose…**. Everything works like on Windows, except the Xbox sign-in: there is no Xbox app on Linux,
-so it uses the [riskier sign-in with a code](#xbox-series-xs-beta). It needs a 64-bit PC and glibc 2.31 or newer (Debian 11, Ubuntu 20.04 and later).
+so it uses the [riskier sign-in with a code](#xbox-series-xs-beta). It needs a 64-bit PC and glibc 2.31 or newer (Ubuntu 20.04, Debian 11 and later).
 
 ## How the saves get into each emulator
 

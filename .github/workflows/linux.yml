@@ -41,7 +41,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { system: "debian:11", get: "apt-get update -q && apt-get install -yq python3 xvfb libgl1-mesa-dri libgl1 libegl1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 ca-certificates" }
+          - { system: "ubuntu:20.04", get: "apt-get update -q && apt-get install -yq python3 xvfb libgl1-mesa-dri libgl1 libegl1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 ca-certificates" }
           - { system: "ubuntu:24.04", get: "apt-get update -q && apt-get install -yq python3 xvfb weston libgl1-mesa-dri libgl1 libegl1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 ca-certificates" }
           - { system: "fedora:latest", get: "dnf install -yq python3 xorg-x11-server-Xvfb weston mesa-dri-drivers mesa-libGL mesa-libEGL libxkbcommon-x11 libXcursor libXi libXrandr tar gzip" }
           - { system: "archlinux:latest", get: "pacman -Syu --noconfirm python xorg-server-xvfb weston mesa libxkbcommon-x11 libxcursor libxi libxrandr" }

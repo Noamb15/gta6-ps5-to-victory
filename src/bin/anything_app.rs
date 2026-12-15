@@ -770,5 +770,7 @@ fn main() {
             _ => {}
         }
     }
-    let _ = ui::run(app);
+    if let Err(e) = ui::run(app) {
+        ui::no_window(&e.to_string());
+    }
 }

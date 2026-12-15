@@ -1443,6 +1443,25 @@ pub fn run<C: Converter + 'static>(conv: C) -> eframe::Result {
     )
 }
 
+/// The window couldn't open. On a Wayland desktop the app tries once more the X11 way (through XWayland), and
+/// otherwise says why.
+pub fn no_window(why: &str) -> ! {
+    eprintln!("The window couldn't open: {}", why);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+        if set("DISPLAY") && (set("WAYLAND_DISPLAY") || set("WAYLAND_SOCKET")) {
+            if let Ok(me) = std::env::current_exe() {
+                eprintln!("Trying again with X11...");
+                let e = std::process::Command::new(me).args(std::env::args_os().skip(1)).env_remove("WAYLAND_DISPLAY").env_remove("WAYLAND_SOCKET").exec();
+                eprintln!("{}", e);
+            }
+        }
+    }
+    std::process::exit(1)
+}
+
 // ---------------------------------------------------------------------------------------------
 // Setup: fonts and colors
 // ---------------------------------------------------------------------------------------------
