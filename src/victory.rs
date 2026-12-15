@@ -102,6 +102,15 @@ pub enum Emu {
     /// ReVive (VictoryX-dev/Revive, formerly VictoryX): Victory's save code; its launcher sets VICTORYX_DATA_DIR
     /// to %LOCALAPPDATA%\VictoryX\game\data, or to game_data_dir in %LOCALAPPDATA%\VictoryX\launcher.toml
     ReVive,
+    /// vodka-rdna (VGLALALA/vodka-rdna): VODKA for AMD cards, with VODKA's save code; its launcher keeps the data
+    /// folder in %APPDATA%\app.vglalala.vodka-rdna, or where its launcher-config.json says
+    VodkaRdna,
+    /// DarlingLucia (Praisser/DarlingLucia): MiniXS's save code; its launcher keeps the data folder in
+    /// %LOCALAPPDATA%\DarlingLucia, or where its launcher-settings.json says
+    DarlingLucia,
+    /// Gimmzy (GIMZZY larp): a LarpCity build given out privately; its V4 source has LarpCity's data folder and
+    /// VODKA's save layout (no "blobs" file)
+    Gimmzy,
     /// Any other build with the same save files: the user picks its data folder, and the saves already in it
     /// must read with this layout before anything is written
     Other,
@@ -109,7 +118,7 @@ pub enum Emu {
 
 impl Emu {
     /// Every emulator, in the order they are offered.
-    pub const ALL: [Emu; 17] = [
+    pub const ALL: [Emu; 20] = [
         Emu::Victory,
         Emu::Mandy,
         Emu::Vodka,
@@ -126,6 +135,9 @@ impl Emu {
         Emu::VictoryRx580,
         Emu::Leila,
         Emu::ReVive,
+        Emu::VodkaRdna,
+        Emu::DarlingLucia,
+        Emu::Gimmzy,
         Emu::Other,
     ];
 
@@ -148,11 +160,14 @@ impl Emu {
             Emu::VictoryRx580 => "victory-rx580",
             Emu::Leila => "leila",
             Emu::ReVive => "revive",
+            Emu::VodkaRdna => "vodka-rdna",
+            Emu::DarlingLucia => "darlinglucia",
+            Emu::Gimmzy => "gimmzy",
             Emu::Other => "other",
         }
     }
     /// The emulator for a key (also "larp" for LarpCity, "leonida" for Mandy, "bogdy", "xmem", "rdna3",
-    /// "kestrel", "rx580", "victoryx" for ReVive).
+    /// "kestrel", "rx580", "victoryx" for ReVive, "vodkardna", "gimzzy" for Gimmzy).
     pub fn from_key(k: &str) -> Option<Emu> {
         let k = k.trim().trim_start_matches('-').to_lowercase();
         let alias = match k.as_str() {
@@ -164,6 +179,8 @@ impl Emu {
             "kestrel" => Some(Emu::KestrelNext),
             "rx580" => Some(Emu::VictoryRx580),
             "victoryx" => Some(Emu::ReVive),
+            "vodkardna" => Some(Emu::VodkaRdna),
+            "gimzzy" => Some(Emu::Gimmzy),
             _ => None,
         };
         alias.or_else(|| Emu::ALL.into_iter().find(|e| e.key() == k))
@@ -187,6 +204,9 @@ impl Emu {
             Emu::VictoryRx580 => "victory-rx580",
             Emu::Leila => "Leila",
             Emu::ReVive => "ReVive",
+            Emu::VodkaRdna => "vodka-rdna",
+            Emu::DarlingLucia => "DarlingLucia",
+            Emu::Gimmzy => "Gimmzy",
             Emu::Other => "your emulator",
         }
     }
@@ -203,7 +223,7 @@ impl Emu {
     /// that share a data folder are checked together.
     pub fn exes(self) -> &'static [&'static str] {
         match self {
-            Emu::Vodka | Emu::LarpCity | Emu::MiniXs | Emu::LarpAmd | Emu::ReVictoryRdna3 => {
+            Emu::Vodka | Emu::LarpCity | Emu::MiniXs | Emu::LarpAmd | Emu::ReVictoryRdna3 | Emu::VodkaRdna | Emu::Gimmzy => {
                 &["vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe", "ReVictory-RDNA3.exe"]
             }
             Emu::Victory | Emu::VictoryBogdy | Emu::VictoryXmem | Emu::VictoryRx580 | Emu::ReVictory => {
@@ -212,6 +232,7 @@ impl Emu {
             // kestrel-next may still use an older %LOCALAPPDATA%\larp\data, so the larp builds count too
             Emu::KestrelNext => &["kestrel-next.exe", "vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe", "ReVictory-RDNA3.exe"],
             Emu::Leila => &["leila.exe"],
+            Emu::DarlingLucia => &["DarlingLucia.exe", "larp.exe"],
             // the runtime was called victory.exe while the project was VictoryX (and in older source builds)
             Emu::ReVive => &["revive-runtime.exe", "victory.exe"],
             // JustCity.exe is darner.exe when built from source, and both follow DARNER_HOME / DARNER_DATA_DIR
@@ -228,8 +249,9 @@ impl Emu {
                 Emu::LarpCity => "usually ~/.local/share/larp/data",
                 Emu::VictoryXmem => "local/data in your VIctory-xmem folder",
                 Emu::Victory | Emu::VictoryRx580 | Emu::VictoryBogdy => "usually ~/.local/share/victory-proton/profiles/<profile>/data, or AppData/Local in its Wine folder",
-                Emu::ReVictoryRdna3 | Emu::KestrelNext | Emu::MiniXs | Emu::LarpAmd => "the data folder next to its .exe, or AppData/Local in its Wine folder",
-                Emu::ReVictory | Emu::Leila | Emu::ReVive | Emu::Mandy | Emu::JustCity | Emu::Darner => "usually AppData/Local in its Wine folder",
+                Emu::ReVictoryRdna3 | Emu::KestrelNext | Emu::MiniXs | Emu::LarpAmd | Emu::Gimmzy => "the data folder next to its .exe, or AppData/Local in its Wine folder",
+                Emu::ReVictory | Emu::Leila | Emu::ReVive | Emu::Mandy | Emu::JustCity | Emu::Darner | Emu::DarlingLucia => "usually AppData/Local in its Wine folder",
+                Emu::VodkaRdna => "usually AppData/Roaming in its Wine folder",
                 Emu::Other => "the folder that holds 7952987A",
             };
         }
@@ -244,7 +266,9 @@ impl Emu {
             Emu::Mandy => "usually %LOCALAPPDATA%\\Leonida\\d3d12\\data",
             Emu::Vodka => "usually %APPDATA%\\app.skuza.vodka\\data",
             Emu::LarpCity => "the data folder in your Larp folder, next to series-s.cmd, or %LOCALAPPDATA%\\larp\\data",
-            Emu::MiniXs | Emu::LarpAmd => "the data folder next to its .exe, or %LOCALAPPDATA%\\larp\\data",
+            Emu::VodkaRdna => "the data folder in vodka-rdna's launcher, usually %APPDATA%\\app.vglalala.vodka-rdna\\data",
+            Emu::DarlingLucia => "the saves folder in DarlingLucia's launcher, usually %LOCALAPPDATA%\\DarlingLucia\\data",
+            Emu::MiniXs | Emu::LarpAmd | Emu::Gimmzy => "the data folder next to its .exe, or %LOCALAPPDATA%\\larp\\data",
             Emu::JustCity => "usually %LOCALAPPDATA%\\JustCity\\data",
             Emu::Darner => "usually %LOCALAPPDATA%\\darner\\data",
             Emu::Other => "the folder that holds 7952987A",
@@ -272,6 +296,9 @@ impl Emu {
             }
             Emu::Leila => leila_data_dirs(),
             Emu::ReVive => revive_data_dirs(),
+            Emu::VodkaRdna => vodka_rdna_data_dirs(),
+            Emu::DarlingLucia => darlinglucia_data_dirs(),
+            Emu::Gimmzy => larp_data_dirs(&["Gimmzy", "GIMZZY", "GimmzyLARP", "GIMZZY LARP"]),
             Emu::VictoryBogdy => {
                 let mut v = local(&["VIctoryBogdy", "data"]);
                 v.extend(victory_data_dirs());
@@ -411,6 +438,51 @@ pub fn revive_data_dirs() -> Vec<PathBuf> {
         }
         out.push(x.join("data"));
     }
+    out
+}
+
+/// A path in a launcher's JSON settings (the keys lead to it), or None when it isn't set.
+fn json_path(text: &str, keys: &[&str]) -> Option<PathBuf> {
+    let v: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let s = keys.iter().try_fold(&v, |v, k| v.get(k))?.as_str()?.trim();
+    (!s.is_empty()).then(|| PathBuf::from(s))
+}
+
+/// vodka-rdna's data folders: a set LARP_DATA_DIR, then what its launcher uses: the folder named in its
+/// launcher-config.json (then only that one), or the data folder beside that file. The file is in
+/// %APPDATA%\app.vglalala.vodka-rdna, or beside vodka.exe in a portable copy. It never uses LarpCity's folder.
+pub fn vodka_rdna_data_dirs() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = env_dir("LARP_DATA_DIR").into_iter().collect();
+    let config = |base: &Path| std::fs::read_to_string(base.join("launcher-config.json")).ok();
+    let portable = unzip_places(&["vodka-rdna", "vodka-rdna-win64"]);
+    for data in &portable {
+        // (on Linux the path is one inside some Wine folder, so only the folder beside the file is looked in)
+        let chosen = data.parent().and_then(config).and_then(|t| json_path(&t, &["paths", "dataDir"]));
+        out.push(chosen.filter(|_| !cfg!(unix)).unwrap_or_else(|| data.clone()));
+    }
+    for a in places::app_data() {
+        let Some(base) = a.roaming.as_ref().map(|r| r.join("app.vglalala.vodka-rdna")) else { continue };
+        let chosen = config(&base).and_then(|t| json_path(&t, &["paths", "dataDir"]));
+        out.push(chosen.map(|d| a.real(&d)).unwrap_or_else(|| base.join("data")));
+    }
+    out
+}
+
+/// DarlingLucia's data folders: a set LARP_DATA_DIR, then what its launcher uses: savesDir in
+/// launcher-settings.json, or "data" in its dataDir, or %LOCALAPPDATA%\DarlingLucia\data. Last, the data folder
+/// of a portable copy. It keeps its saves apart from LarpCity's, so LarpCity's folder is not looked in.
+pub fn darlinglucia_data_dirs() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = env_dir("LARP_DATA_DIR").into_iter().collect();
+    for a in places::app_data() {
+        let Some(base) = a.local.as_ref().map(|l| l.join("DarlingLucia")) else { continue };
+        let set = std::fs::read_to_string(base.join("launcher-settings.json")).unwrap_or_default();
+        out.push(match (json_path(&set, &["savesDir"]), json_path(&set, &["dataDir"])) {
+            (Some(saves), _) => a.real(&saves),
+            (None, Some(data)) => a.real(&data).join("data"),
+            (None, None) => base.join("data"),
+        });
+    }
+    out.extend(unzip_places(&["DarlingLucia"]));
     out
 }
 
@@ -622,5 +694,23 @@ mod tests {
         assert_eq!(p("game_data_dir = ''\n"), None);
         assert_eq!(p("[extra_env]\ngame_data_dir = 'D:\\x'\n"), None);
         assert_eq!(p("console = 'auto'\n"), None);
+    }
+
+    #[test]
+    fn folders_in_json_settings_are_read() {
+        let p = |t: &str| json_path(t, &["paths", "dataDir"]);
+        assert_eq!(p(r#"{"paths":{"dataDir":"D:\\My Saves\\rdna"}}"#), Some(PathBuf::from(r"D:\My Saves\rdna")));
+        assert_eq!(p(r#"{"paths":{"dataDir":" "}}"#), None);
+        assert_eq!(p(r#"{"dataDir":"D:\\x"}"#), None);
+        assert_eq!(p("not json"), None);
+        assert_eq!(json_path(r#"{"savesDir":"E:\\s"}"#, &["savesDir"]), Some(PathBuf::from(r"E:\s")));
+    }
+
+    #[test]
+    fn every_emulator_is_found_by_its_key() {
+        for e in Emu::ALL {
+            assert_eq!(Emu::from_key(e.key()), Some(e));
+        }
+        assert_eq!(Emu::from_key("GIMZZY"), Some(Emu::Gimmzy));
     }
 }

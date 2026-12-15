@@ -190,7 +190,11 @@ pub fn set_scheme(ctx: &egui::Context, dark: bool) {
     v.window_shadow = egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(if dark { 110 } else { 50 }) };
     let theme = if dark { egui::Theme::Dark } else { egui::Theme::Light };
     ctx.set_theme(theme);
-    ctx.style_mut_of(theme, |st| st.visuals = v);
+    ctx.style_mut_of(theme, |st| {
+        st.visuals = v;
+        // the most a popup may be high: room for the whole From / To list (22 rows)
+        st.spacing.default_area_size.y = 480.0;
+    });
 }
 
 /// State layer opacities.
