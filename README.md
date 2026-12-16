@@ -212,7 +212,7 @@ settings of the emulator you put them into stay as they are.
 > **BETA: experimental, but it works.** Xbox ➜ PC and PC ➜ Xbox were both played on the real thing. **Use it at your own risk.**
 >
 > - **Works: Xbox ➜ PC, for Xbox Series X and Series S** (both use the same Xbox cloud saves). 10 real story saves from an Xbox Series S were downloaded from the Xbox cloud and moved to VODKA.
->   GTA VI lists all 10, and a save was loaded and played. Two more testers moved their Series S saves to PC too, one of them without the Xbox app. The other emulators use the same files.
+>   GTA VI lists all 10, and a save was loaded and played. Three more testers moved their Xbox saves to PC too, one of them without the Xbox app. The other emulators use the same files.
 > - **Works: PC ➜ Xbox.** Two testers sent their saves to a real Xbox, one from Victory and one from VODKA, and both worked. Achievements carry over too.
 > - **Not tested on a real console yet:** PS5 ➜ Xbox (it sends the same kind of save as PC ➜ Xbox) and Xbox ➜ PS5 (the files convert
 >   correctly, but nobody has loaded one on a PS5 yet).
