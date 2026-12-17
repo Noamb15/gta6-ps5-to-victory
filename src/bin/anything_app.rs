@@ -4,7 +4,7 @@
 //! sign-in on this PC), or any of the PC emulators (Victory, Mandy, VODKA, LarpCity,
 //! MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem, Darner, ReVIctory, ReVictory-RDNA3,
 //! kestrel-next, victory-rx580, Leila, ReVive, vodka-rdna, DarlingLucia, Gimmzy, Kelvaroq, yotikz,
-//! or another build with the same save files). The steps follow the choice:
+//! clancy-larp, or another build with the same save files). The steps follow the choice:
 //!   PS5 -> PC:  your decrypted PS5 save, then where it goes
 //!   PC -> PS5:  your PC saves (found by themselves), your decrypted PS5 save (the template), save as
 //!   PC -> PC:   your PC saves (found by themselves), then where they go
@@ -435,8 +435,8 @@ impl Converter for App {
         Look {
             window_title: APP_NAME,
             title: "GTA VI Save to Anything",
-            subtitle: "Moves your GTA VI story saves between your PS5, your Xbox and 21 PC emulators, or from one emulator to another.",
-            chip: "PS5 ⇄ XBOX ⇄ 21 PC EMULATORS",
+            subtitle: "Moves your GTA VI story saves between your PS5, your Xbox and 22 PC emulators, or from one emulator to another.",
+            chip: "PS5 ⇄ XBOX ⇄ 22 PC EMULATORS",
             banner: if self.to == Side::Xbox && self.with_code() {
                 Some(("Sending with a code is the riskiest way", XBOX_CODE_SEND_WARNING, true))
             } else if self.to == Side::Xbox {
@@ -480,6 +480,7 @@ impl Converter for App {
                     "Gimmzy",
                     "Kelvaroq",
                     "yotikz",
+                    "clancy-larp",
                     "Another emulator",
                 ],
             )),

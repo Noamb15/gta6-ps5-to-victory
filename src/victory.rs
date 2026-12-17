@@ -116,6 +116,9 @@ pub enum Emu {
     Kelvaroq,
     /// yotikz (Kosko4578/yotikz): VODKA's save layout; its launcher keeps the data folder beside Yotikz.exe
     Yotikz,
+    /// clancy-larp (ka1qux/clancy-larp, "Clancy"): VODKA's save layout with LarpCity's "blobs" file; its launcher
+    /// keeps the data folder beside Clancy Launcher.exe, or where launcher.ini says (data_dir)
+    ClancyLarp,
     /// Any other build with the same save files: the user picks its data folder, and the saves already in it
     /// must read with this layout before anything is written
     Other,
@@ -123,7 +126,7 @@ pub enum Emu {
 
 impl Emu {
     /// Every emulator, in the order they are offered.
-    pub const ALL: [Emu; 22] = [
+    pub const ALL: [Emu; 23] = [
         Emu::Victory,
         Emu::Mandy,
         Emu::Vodka,
@@ -145,6 +148,7 @@ impl Emu {
         Emu::Gimmzy,
         Emu::Kelvaroq,
         Emu::Yotikz,
+        Emu::ClancyLarp,
         Emu::Other,
     ];
 
@@ -172,11 +176,12 @@ impl Emu {
             Emu::Gimmzy => "gimmzy",
             Emu::Kelvaroq => "kelvaroq",
             Emu::Yotikz => "yotikz",
+            Emu::ClancyLarp => "clancy-larp",
             Emu::Other => "other",
         }
     }
     /// The emulator for a key (also "larp" for LarpCity, "leonida" for Mandy, "bogdy", "xmem", "rdna3",
-    /// "kestrel", "rx580", "victoryx" for ReVive, "vodkardna", "gimzzy" for Gimmzy).
+    /// "kestrel", "rx580", "victoryx" for ReVive, "vodkardna", "gimzzy" for Gimmzy, "clancy").
     pub fn from_key(k: &str) -> Option<Emu> {
         let k = k.trim().trim_start_matches('-').to_lowercase();
         let alias = match k.as_str() {
@@ -190,6 +195,7 @@ impl Emu {
             "victoryx" => Some(Emu::ReVive),
             "vodkardna" => Some(Emu::VodkaRdna),
             "gimzzy" => Some(Emu::Gimmzy),
+            "clancy" | "clancylarp" => Some(Emu::ClancyLarp),
             _ => None,
         };
         alias.or_else(|| Emu::ALL.into_iter().find(|e| e.key() == k))
@@ -218,6 +224,7 @@ impl Emu {
             Emu::Gimmzy => "Gimmzy",
             Emu::Kelvaroq => "Kelvaroq",
             Emu::Yotikz => "yotikz",
+            Emu::ClancyLarp => "clancy-larp",
             Emu::Other => "your emulator",
         }
     }
@@ -228,7 +235,7 @@ impl Emu {
     }
     /// True when the saves written for it carry LarpCity's "blobs" file (the number of blobs, u32 LE).
     pub fn writes_blobs(self) -> bool {
-        self == Emu::LarpCity
+        matches!(self, Emu::LarpCity | Emu::ClancyLarp)
     }
     /// The programs that use its data folder (checked so saves are never written while one runs). The builds
     /// that share a data folder are checked together.
@@ -248,6 +255,8 @@ impl Emu {
             Emu::Kelvaroq => &["kelvaroq-engine.exe"],
             // the launcher is Yotikz.exe, the program the game runs in bin\yotikz.exe
             Emu::Yotikz => &["yotikz.exe"],
+            // the launcher is "Clancy Launcher.exe", the program the game runs in bin\clancy.exe
+            Emu::ClancyLarp => &["clancy.exe"],
             // the runtime was called victory.exe while the project was VictoryX (and in older source builds)
             Emu::ReVive => &["revive-runtime.exe", "victory.exe"],
             // JustCity.exe is darner.exe when built from source, and both follow DARNER_HOME / DARNER_DATA_DIR
@@ -264,7 +273,7 @@ impl Emu {
                 Emu::LarpCity => "usually ~/.local/share/larp/data",
                 Emu::VictoryXmem => "local/data in your VIctory-xmem folder",
                 Emu::Victory | Emu::VictoryRx580 | Emu::VictoryBogdy => "usually ~/.local/share/victory-proton/profiles/<profile>/data, or AppData/Local in its Wine folder",
-                Emu::ReVictoryRdna3 | Emu::KestrelNext | Emu::MiniXs | Emu::LarpAmd | Emu::Gimmzy | Emu::Yotikz => "the data folder next to its .exe, or AppData/Local in its Wine folder",
+                Emu::ReVictoryRdna3 | Emu::KestrelNext | Emu::MiniXs | Emu::LarpAmd | Emu::Gimmzy | Emu::Yotikz | Emu::ClancyLarp => "the data folder next to its .exe, or AppData/Local in its Wine folder",
                 Emu::ReVictory | Emu::Leila | Emu::ReVive | Emu::Mandy | Emu::JustCity | Emu::Darner | Emu::DarlingLucia | Emu::Kelvaroq => "usually AppData/Local in its Wine folder",
                 Emu::VodkaRdna => "usually AppData/Roaming in its Wine folder",
                 Emu::Other => "the folder that holds 7952987A",
@@ -285,6 +294,7 @@ impl Emu {
             Emu::DarlingLucia => "the saves folder in DarlingLucia's launcher, usually %LOCALAPPDATA%\\DarlingLucia\\data",
             Emu::Kelvaroq => "the saves folder in Kelvaroq's launcher, usually %LOCALAPPDATA%\\Kelvaroq\\data",
             Emu::Yotikz => "the data folder next to Yotikz.exe",
+            Emu::ClancyLarp => "the data folder next to Clancy Launcher.exe",
             Emu::MiniXs | Emu::LarpAmd | Emu::Gimmzy => "the data folder next to its .exe, or %LOCALAPPDATA%\\larp\\data",
             Emu::JustCity => "usually %LOCALAPPDATA%\\JustCity\\data",
             Emu::Darner => "usually %LOCALAPPDATA%\\darner\\data",
@@ -317,6 +327,7 @@ impl Emu {
             Emu::DarlingLucia => darlinglucia_data_dirs(),
             Emu::Kelvaroq => kelvaroq_data_dirs(),
             Emu::Yotikz => yotikz_data_dirs(),
+            Emu::ClancyLarp => clancy_data_dirs(),
             Emu::Gimmzy => larp_data_dirs(&["Gimmzy", "GIMZZY", "GimmzyLARP", "GIMZZY LARP"]),
             Emu::VictoryBogdy => {
                 let mut v = local(&["VIctoryBogdy", "data"]);
@@ -553,6 +564,45 @@ fn yotikz_folders(parents: &[PathBuf]) -> Vec<PathBuf> {
     }
     found.sort_by_key(|f| std::cmp::Reverse(f.0));
     found.into_iter().map(|(_, d)| d).collect()
+}
+
+/// clancy-larp's data folders: a set CLANCY_DATA_DIR, then the one its launcher uses: the data folder beside
+/// Clancy Launcher.exe, or the one chosen there (data_dir in launcher.ini). Its zip has no folder inside, so each
+/// "clancy..." folder in the usual places is looked in, the one saved in last first. Last, clancy.exe's own
+/// default when it is started without the launcher, %LOCALAPPDATA%\clancy\data.
+pub fn clancy_data_dirs() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = env_dir("CLANCY_DATA_DIR").into_iter().collect();
+    out.extend(clancy_folders(&unzip_parents()));
+    out.extend(local(&["clancy", "data"]));
+    out
+}
+
+/// The data folders of the Clancy folders ("clancy..." with its launcher or bin\clancy.exe in it) in these
+/// places, the one saved in last first.
+fn clancy_folders(parents: &[PathBuf]) -> Vec<PathBuf> {
+    let mut found: Vec<(Option<std::time::SystemTime>, PathBuf)> = Vec::new();
+    for e in parents.iter().filter_map(|p| std::fs::read_dir(p).ok()).flatten().flatten() {
+        let dir = e.path();
+        let ours = dir.join("Clancy Launcher.exe").is_file() || dir.join("bin").join("clancy.exe").is_file() || dir.join("data").is_dir();
+        if !e.file_name().to_string_lossy().to_lowercase().starts_with("clancy") || !ours {
+            continue;
+        }
+        let ini = std::fs::read_to_string(dir.join("launcher.ini")).unwrap_or_default();
+        let data = clancy_chosen(&ini).unwrap_or_else(|| dir.join("data"));
+        if !found.iter().any(|(_, d)| *d == data) {
+            found.push((last_saved(&data), data));
+        }
+    }
+    found.sort_by_key(|f| std::cmp::Reverse(f.0));
+    found.into_iter().map(|(_, d)| d).collect()
+}
+
+/// The data folder chosen in Clancy's launcher.ini (a line "data_dir = D:\x"), or None when it isn't set.
+fn clancy_chosen(ini: &str) -> Option<PathBuf> {
+    ini.lines().map(|l| l.trim_start_matches('\u{feff}')).find_map(|l| {
+        let (k, v) = l.split_once('=')?;
+        (k.trim() == "data_dir" && !v.trim().is_empty()).then(|| PathBuf::from(v.trim()))
+    })
 }
 
 /// When a game was last saved in this data folder (each save makes a new version folder in its container).
@@ -809,10 +859,37 @@ mod tests {
     }
 
     #[test]
+    fn clancys_folder_saved_in_last_comes_first_and_its_chosen_folder_counts() {
+        let root = std::env::temp_dir().join(format!("gta6save-clancy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let container = |d: &Path| d.join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID).join("SARC0000~f3a9b4e1a0576c96");
+        std::fs::create_dir_all(container(&root.join("Clancy-1.9.8").join("data"))).unwrap();
+        std::fs::write(root.join("Clancy-1.9.8").join("Clancy Launcher.exe"), b"").unwrap();
+        // a folder without Clancy in it, and one that isn't called clancy...
+        std::fs::create_dir_all(root.join("clancy notes")).unwrap();
+        std::fs::create_dir_all(root.join("other").join("data")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        // the newer copy saves somewhere else, chosen in its launcher
+        let chosen = root.join("my saves");
+        std::fs::create_dir_all(container(&chosen)).unwrap();
+        std::fs::create_dir_all(root.join("Clancy-1.9.9").join("bin")).unwrap();
+        std::fs::write(root.join("Clancy-1.9.9").join("bin").join("clancy.exe"), b"").unwrap();
+        let ini = format!("; Clancy launcher settings\r\ngame_dir = C:\\game\r\ndata_dir = {}\r\n", chosen.display());
+        std::fs::write(root.join("Clancy-1.9.9").join("launcher.ini"), ini).unwrap();
+        let found = clancy_folders(&[root.clone()]);
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, vec![chosen, root.join("Clancy-1.9.8").join("data")]);
+        assert_eq!(clancy_chosen("data_dir = \r\n"), None);
+        assert_eq!(clancy_chosen("cache_dir = D:\\c"), None);
+    }
+
+    #[test]
     fn every_emulator_is_found_by_its_key() {
         for e in Emu::ALL {
             assert_eq!(Emu::from_key(e.key()), Some(e));
         }
         assert_eq!(Emu::from_key("GIMZZY"), Some(Emu::Gimmzy));
+        assert_eq!(Emu::from_key("clancy"), Some(Emu::ClancyLarp));
+        assert!(Emu::ClancyLarp.writes_blobs() && !Emu::Vodka.writes_blobs());
     }
 }
