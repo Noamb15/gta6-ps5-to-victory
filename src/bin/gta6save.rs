@@ -177,7 +177,7 @@ fn interactive() -> i32 {
         println!();
     }
     if from == Side::Xbox || to == Side::Xbox {
-        println!("BETA: Xbox support is experimental. Getting saves from an Xbox to a PC works in game;\nsending PC saves to a real Xbox worked for one tester so far.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n");
+        println!("BETA: Xbox support is experimental. Getting saves from an Xbox to a PC works in game;\nsending PC saves to a real Xbox worked for two testers so far.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n");
         println!(
             "Xbox: {} (the one you play GTA VI on).\nOn the Xbox: save, quit GTA VI and wait a minute for the cloud sync. A backup of your Xbox cloud\nsaves goes to {} first.",
             if how == SignIn::Code { "this uses the account you sign in to with the code" } else { "this uses the account signed in to the Xbox app on this PC" },

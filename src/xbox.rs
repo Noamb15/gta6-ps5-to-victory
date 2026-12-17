@@ -822,7 +822,7 @@ fn when(ts: u64) -> String {
 
 /// Downloads every GTA VI cloud save of the Xbox app's account into a backup zip in `backup_dir`.
 /// Said at the start of every Xbox run.
-const BETA_NOTE: &str = "BETA: Xbox support is experimental. Getting saves from an Xbox to a PC works in game;\nsending PC saves to a real Xbox worked for one tester so far.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n";
+const BETA_NOTE: &str = "BETA: Xbox support is experimental. Getting saves from an Xbox to a PC works in game;\nsending PC saves to a real Xbox worked for two testers so far.\nIt uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.\n";
 
 pub fn download(how: SignIn, backup_dir: &Path, log: Log) -> Result<Downloaded> {
     log(BETA_NOTE);

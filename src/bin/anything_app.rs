@@ -3,8 +3,8 @@
 //! "From" and "To" pick the two sides: the PS5, an Xbox Series X|S (its cloud saves, through the Xbox app's
 //! sign-in on this PC), or any of the PC emulators (Victory, Mandy, VODKA, LarpCity,
 //! MiniXS, larp-amd, victory-bogdy, JustCity, VIctory-xmem, Darner, ReVIctory, ReVictory-RDNA3,
-//! kestrel-next, victory-rx580, Leila, ReVive, vodka-rdna, DarlingLucia, Gimmzy, or another build
-//! with the same save files). The steps follow the choice:
+//! kestrel-next, victory-rx580, Leila, ReVive, vodka-rdna, DarlingLucia, Gimmzy, Kelvaroq, yotikz,
+//! or another build with the same save files). The steps follow the choice:
 //!   PS5 -> PC:  your decrypted PS5 save, then where it goes
 //!   PC -> PS5:  your PC saves (found by themselves), your decrypted PS5 save (the template), save as
 //!   PC -> PC:   your PC saves (found by themselves), then where they go
@@ -34,7 +34,7 @@ use std::path::{Path, PathBuf};
 use ui::{Converter, Dialogs, Done, Job, Look, Settings};
 
 const XBOX_READ_WARNING: &str = "Xbox to PC works in game, for Xbox Series X and Series S; Xbox to PS5 is not tested on a real PS5 yet. It uses Xbox Live in a way Microsoft doesn't officially support, so it may stop working. Downloading only READS your Xbox cloud saves: it never changes anything on your Xbox. Use it at your own risk.";
-const XBOX_SEND_WARNING: &str = "Sending PC saves to a real Xbox worked for one tester so far. It uses Xbox Live in a way Microsoft doesn't officially support. Sending REPLACES saves on your Xbox, and if something goes wrong your Xbox may not load them. All your Xbox cloud saves are backed up first: keep that zip. Use it at your own risk.";
+const XBOX_SEND_WARNING: &str = "Sending PC saves to a real Xbox worked for two testers so far. It uses Xbox Live in a way Microsoft doesn't officially support. Sending REPLACES saves on your Xbox, and if something goes wrong your Xbox may not load them. All your Xbox cloud saves are backed up first: keep that zip. Use it at your own risk.";
 const XBOX_CODE_WARNING: &str = "Much more experimental than the Xbox app's sign-in. Microsoft will show \"Minecraft for Android\". This isn't official and your account could be at risk, but we found no reports of anyone getting banned for it so far. It only downloads: it never changes anything on your Xbox.";
 const XBOX_CODE_SEND_WARNING: &str = "Sending REPLACES saves on your Xbox, so it is riskier than downloading, and the code sign-in is much more experimental than the Xbox app. Microsoft will show \"Minecraft for Android\". This isn't official and your account could be at risk, but we found no reports of anyone getting banned for it so far. All your Xbox cloud saves are backed up first: keep that zip.";
 const APP_NAME: &str = "GTA VI Save to Anything";
@@ -435,8 +435,8 @@ impl Converter for App {
         Look {
             window_title: APP_NAME,
             title: "GTA VI Save to Anything",
-            subtitle: "Moves your GTA VI story saves between your PS5, your Xbox and 19 PC emulators, or from one emulator to another.",
-            chip: "PS5 ⇄ XBOX ⇄ 19 PC EMULATORS",
+            subtitle: "Moves your GTA VI story saves between your PS5, your Xbox and 21 PC emulators, or from one emulator to another.",
+            chip: "PS5 ⇄ XBOX ⇄ 21 PC EMULATORS",
             banner: if self.to == Side::Xbox && self.with_code() {
                 Some(("Sending with a code is the riskiest way", XBOX_CODE_SEND_WARNING, true))
             } else if self.to == Side::Xbox {
@@ -478,6 +478,8 @@ impl Converter for App {
                     "vodka-rdna",
                     "DarlingLucia",
                     "Gimmzy",
+                    "Kelvaroq",
+                    "yotikz",
                     "Another emulator",
                 ],
             )),
@@ -603,7 +605,7 @@ impl Converter for App {
             (
                 "Send to your Xbox? (BETA)".to_string(),
                 format!(
-                    "Xbox support is experimental (BETA). Sending PC saves to a real Xbox worked for one tester so far.\n\n\
+                    "Xbox support is experimental (BETA). Sending PC saves to a real Xbox worked for two testers so far.\n\n\
                      This REPLACES the same story save slots in your Xbox cloud saves (Xbox Live account: the one signed in \
                      to the Xbox app on this PC). If something goes wrong, your Xbox may not load them.\n\n\
                      First, all your Xbox cloud saves are backed up to:\n{}\nKeep that zip: it is how you undo this.\n\n\
