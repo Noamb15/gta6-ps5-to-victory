@@ -48,7 +48,7 @@ pub const USAGE: &str = "GTA VI save converter: PS5 <-> Xbox <-> any PC emulator
       from / to: ps5, xbox, victory, mandy, vodka, larpcity, minixs, larp-amd, victory-bogdy,
                  justcity, victory-xmem, darner, revictory, revictory-rdna3, kestrel-next,
                  victory-rx580, leila, revive, vodka-rdna, darlinglucia, gimmzy,
-                 other (any build with the same save files)
+                 kelvaroq, yotikz, other (any build with the same save files)
 
   PS5 -> emulator:       gta6save ps5 <emulator> <decrypted PS5 save> [where to save]
   emulator -> PS5:       gta6save <emulator> ps5 <decrypted PS5 save zip> [its saves, or -] [where to save]
@@ -63,7 +63,7 @@ pub const USAGE: &str = "GTA VI save converter: PS5 <-> Xbox <-> any PC emulator
         always made first (default folder: Documents\\GTA6 Save to Anything\\Xbox backups). Saves sent to
         the Xbox replace the same slots there; your Xbox needs a save in each slot you bring over.
         Quit GTA VI on the Xbox first.
-        BETA: experimental. Xbox -> PC works in game; PC -> Xbox worked for one tester so far.
+        BETA: experimental. Xbox -> PC works in game; PC -> Xbox worked for two testers so far.
         It uses Xbox Live in a way Microsoft doesn't officially support. Use it at your own risk.
   --code          Xbox only: sign in with a code at microsoft.com/link instead of the Xbox app (always used
                   on Linux). Much more experimental, and sending with it is riskier than downloading.

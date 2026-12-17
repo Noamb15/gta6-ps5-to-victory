@@ -28,6 +28,8 @@ body:
         - vodka-rdna
         - DarlingLucia
         - Gimmzy
+        - Kelvaroq
+        - yotikz
         - Another emulator
     validations:
       required: true
@@ -57,6 +59,8 @@ body:
         - vodka-rdna
         - DarlingLucia
         - Gimmzy
+        - Kelvaroq
+        - yotikz
         - Another emulator
     validations:
       required: true
@@ -74,7 +78,7 @@ body:
     id: version
     attributes:
       label: App version
-      description: It's in the bottom right corner of the app, e.g. v3.4.1.
+      description: It's in the bottom right corner of the app, e.g. v3.5.0.
   - type: textarea
     id: notes
     attributes:

@@ -111,6 +111,11 @@ pub enum Emu {
     /// Gimmzy (GIMZZY larp): a LarpCity build given out privately; its V4 source has LarpCity's data folder and
     /// VODKA's save layout (no "blobs" file)
     Gimmzy,
+    /// Kelvaroq (fablinoo/kelvaroq): VODKA's save layout; its launcher keeps the data folder in
+    /// %LOCALAPPDATA%\Kelvaroq, or where its settings file says (a folder, or the player profile in use)
+    Kelvaroq,
+    /// yotikz (Kosko4578/yotikz): VODKA's save layout; its launcher keeps the data folder beside Yotikz.exe
+    Yotikz,
     /// Any other build with the same save files: the user picks its data folder, and the saves already in it
     /// must read with this layout before anything is written
     Other,
@@ -118,7 +123,7 @@ pub enum Emu {
 
 impl Emu {
     /// Every emulator, in the order they are offered.
-    pub const ALL: [Emu; 20] = [
+    pub const ALL: [Emu; 22] = [
         Emu::Victory,
         Emu::Mandy,
         Emu::Vodka,
@@ -138,6 +143,8 @@ impl Emu {
         Emu::VodkaRdna,
         Emu::DarlingLucia,
         Emu::Gimmzy,
+        Emu::Kelvaroq,
+        Emu::Yotikz,
         Emu::Other,
     ];
 
@@ -163,6 +170,8 @@ impl Emu {
             Emu::VodkaRdna => "vodka-rdna",
             Emu::DarlingLucia => "darlinglucia",
             Emu::Gimmzy => "gimmzy",
+            Emu::Kelvaroq => "kelvaroq",
+            Emu::Yotikz => "yotikz",
             Emu::Other => "other",
         }
     }
@@ -207,6 +216,8 @@ impl Emu {
             Emu::VodkaRdna => "vodka-rdna",
             Emu::DarlingLucia => "DarlingLucia",
             Emu::Gimmzy => "Gimmzy",
+            Emu::Kelvaroq => "Kelvaroq",
+            Emu::Yotikz => "yotikz",
             Emu::Other => "your emulator",
         }
     }
@@ -233,6 +244,10 @@ impl Emu {
             Emu::KestrelNext => &["kestrel-next.exe", "vodka.exe", "larp.exe", "MiniXS.exe", "bandaid.exe", "ReVictory-RDNA3.exe"],
             Emu::Leila => &["leila.exe"],
             Emu::DarlingLucia => &["DarlingLucia.exe", "larp.exe"],
+            // the game runs in kelvaroq-engine.exe (Kelvaroq.exe is only the launcher)
+            Emu::Kelvaroq => &["kelvaroq-engine.exe"],
+            // the launcher is Yotikz.exe, the program the game runs in bin\yotikz.exe
+            Emu::Yotikz => &["yotikz.exe"],
             // the runtime was called victory.exe while the project was VictoryX (and in older source builds)
             Emu::ReVive => &["revive-runtime.exe", "victory.exe"],
             // JustCity.exe is darner.exe when built from source, and both follow DARNER_HOME / DARNER_DATA_DIR
@@ -249,8 +264,8 @@ impl Emu {
                 Emu::LarpCity => "usually ~/.local/share/larp/data",
                 Emu::VictoryXmem => "local/data in your VIctory-xmem folder",
                 Emu::Victory | Emu::VictoryRx580 | Emu::VictoryBogdy => "usually ~/.local/share/victory-proton/profiles/<profile>/data, or AppData/Local in its Wine folder",
-                Emu::ReVictoryRdna3 | Emu::KestrelNext | Emu::MiniXs | Emu::LarpAmd | Emu::Gimmzy => "the data folder next to its .exe, or AppData/Local in its Wine folder",
-                Emu::ReVictory | Emu::Leila | Emu::ReVive | Emu::Mandy | Emu::JustCity | Emu::Darner | Emu::DarlingLucia => "usually AppData/Local in its Wine folder",
+                Emu::ReVictoryRdna3 | Emu::KestrelNext | Emu::MiniXs | Emu::LarpAmd | Emu::Gimmzy | Emu::Yotikz => "the data folder next to its .exe, or AppData/Local in its Wine folder",
+                Emu::ReVictory | Emu::Leila | Emu::ReVive | Emu::Mandy | Emu::JustCity | Emu::Darner | Emu::DarlingLucia | Emu::Kelvaroq => "usually AppData/Local in its Wine folder",
                 Emu::VodkaRdna => "usually AppData/Roaming in its Wine folder",
                 Emu::Other => "the folder that holds 7952987A",
             };
@@ -268,6 +283,8 @@ impl Emu {
             Emu::LarpCity => "the data folder in your Larp folder, next to series-s.cmd, or %LOCALAPPDATA%\\larp\\data",
             Emu::VodkaRdna => "the data folder in vodka-rdna's launcher, usually %APPDATA%\\app.vglalala.vodka-rdna\\data",
             Emu::DarlingLucia => "the saves folder in DarlingLucia's launcher, usually %LOCALAPPDATA%\\DarlingLucia\\data",
+            Emu::Kelvaroq => "the saves folder in Kelvaroq's launcher, usually %LOCALAPPDATA%\\Kelvaroq\\data",
+            Emu::Yotikz => "the data folder next to Yotikz.exe",
             Emu::MiniXs | Emu::LarpAmd | Emu::Gimmzy => "the data folder next to its .exe, or %LOCALAPPDATA%\\larp\\data",
             Emu::JustCity => "usually %LOCALAPPDATA%\\JustCity\\data",
             Emu::Darner => "usually %LOCALAPPDATA%\\darner\\data",
@@ -298,6 +315,8 @@ impl Emu {
             Emu::ReVive => revive_data_dirs(),
             Emu::VodkaRdna => vodka_rdna_data_dirs(),
             Emu::DarlingLucia => darlinglucia_data_dirs(),
+            Emu::Kelvaroq => kelvaroq_data_dirs(),
+            Emu::Yotikz => yotikz_data_dirs(),
             Emu::Gimmzy => larp_data_dirs(&["Gimmzy", "GIMZZY", "GimmzyLARP", "GIMZZY LARP"]),
             Emu::VictoryBogdy => {
                 let mut v = local(&["VIctoryBogdy", "data"]);
@@ -388,15 +407,20 @@ pub fn larp_data_dirs(folders: &[&str]) -> Vec<PathBuf> {
     out
 }
 
-/// "<folder>\data" for a packaged build unzipped in the usual places (Desktop, Downloads, Documents, Games,
-/// C:\Games, the drive roots).
-fn unzip_places(folders: &[&str]) -> Vec<PathBuf> {
-    let mut out = Vec::new();
+/// The usual places people unzip things.
+fn unzip_parents() -> Vec<PathBuf> {
     let mut places = home_places();
     if !cfg!(unix) {
         places.extend(["C:\\Games", "D:\\Games", "E:\\Games", "C:\\", "D:\\", "E:\\"].map(PathBuf::from));
     }
-    for p in places {
+    places
+}
+
+/// "<folder>\data" for a packaged build unzipped in the usual places (Desktop, Downloads, Documents, Games,
+/// C:\Games, the drive roots).
+fn unzip_places(folders: &[&str]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for p in unzip_parents() {
         for f in folders {
             out.push(p.join(f).join("data"));
         }
@@ -484,6 +508,57 @@ pub fn darlinglucia_data_dirs() -> Vec<PathBuf> {
     }
     out.extend(unzip_places(&["DarlingLucia"]));
     out
+}
+
+/// Kelvaroq's data folders: a set KELVAROQ_DATA_DIR, then the one its launcher uses (its settings file is
+/// %APPDATA%\Kelvaroq\settings), or the default, %LOCALAPPDATA%\Kelvaroq\data.
+pub fn kelvaroq_data_dirs() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = env_dir("KELVAROQ_DATA_DIR").into_iter().collect();
+    for a in places::app_data() {
+        let set = a.roaming.as_ref().and_then(|r| std::fs::read_to_string(r.join("Kelvaroq").join("settings")).ok());
+        let chosen = set.and_then(|t| kelvaroq_chosen(&t)).map(|d| a.real(&d));
+        out.extend(chosen.or_else(|| a.local.as_ref().map(|l| l.join("Kelvaroq").join("data"))));
+    }
+    out
+}
+
+/// The data folder in Kelvaroq's settings: that of the player profile in use, else "data".
+fn kelvaroq_chosen(text: &str) -> Option<PathBuf> {
+    let v: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let path = |v: &serde_json::Value, k: &str| v.get(k)?.as_str().map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from);
+    let profile = v.get("profile").and_then(|p| p.as_str()).and_then(|id| {
+        v.get("profiles")?.as_array()?.iter().find(|p| p.get("id").and_then(|i| i.as_str()) == Some(id)).and_then(|p| path(p, "folder"))
+    });
+    profile.map(|f| f.join("data")).or_else(|| path(&v, "data"))
+}
+
+/// yotikz's data folders: a set YOTIKZ_DATA_DIR, then the data folder beside Yotikz.exe, where its launcher
+/// keeps it. Every version unzips to a folder of its own (yotikz-v2.13-windows-x64), so each "yotikz..." folder
+/// in the usual places is looked in, the one saved in last first. Last, the program's own default.
+pub fn yotikz_data_dirs() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = env_dir("YOTIKZ_DATA_DIR").into_iter().collect();
+    out.extend(yotikz_folders(&unzip_parents()));
+    out.extend(local(&["yotikz", "data"]));
+    out
+}
+
+/// The data folders of the "yotikz..." folders in these places, the one saved in last first.
+fn yotikz_folders(parents: &[PathBuf]) -> Vec<PathBuf> {
+    let mut found: Vec<(Option<std::time::SystemTime>, PathBuf)> = Vec::new();
+    for e in parents.iter().filter_map(|p| std::fs::read_dir(p).ok()).flatten().flatten() {
+        let data = e.path().join("data");
+        if e.file_name().to_string_lossy().to_lowercase().starts_with("yotikz") && data.is_dir() && !found.iter().any(|(_, d)| *d == data) {
+            found.push((last_saved(&data), data));
+        }
+    }
+    found.sort_by_key(|f| std::cmp::Reverse(f.0));
+    found.into_iter().map(|(_, d)| d).collect()
+}
+
+/// When a game was last saved in this data folder (each save makes a new version folder in its container).
+fn last_saved(data: &Path) -> Option<std::time::SystemTime> {
+    let saves = data.join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID);
+    std::fs::read_dir(saves).ok()?.flatten().filter_map(|e| e.metadata().ok()?.modified().ok()).max()
 }
 
 /// A path set at the top level of a TOML file (key = 'C:\x' or key = "C:\\x"), or None.
@@ -704,6 +779,33 @@ mod tests {
         assert_eq!(p(r#"{"dataDir":"D:\\x"}"#), None);
         assert_eq!(p("not json"), None);
         assert_eq!(json_path(r#"{"savesDir":"E:\\s"}"#, &["savesDir"]), Some(PathBuf::from(r"E:\s")));
+    }
+
+    #[test]
+    fn kelvaroqs_settings_give_its_data_folder() {
+        assert_eq!(kelvaroq_chosen(r#"{"schema_version":2,"data":"D:\\Kelvaroq\\data","profile":null,"profiles":[]}"#), Some(PathBuf::from(r"D:\Kelvaroq\data")));
+        let two = r#"{"data":"C:\\k\\data","profile":"PICK","profiles":[{"id":"aaaaaaaaaaaa","folder":"C:\\k\\profiles\\a"},{"id":"bbbbbbbbbbbb","folder":"C:\\k\\profiles\\b"}]}"#;
+        assert_eq!(kelvaroq_chosen(&two.replace("PICK", "bbbbbbbbbbbb")), Some(Path::new(r"C:\k\profiles\b").join("data")));
+        // a profile that is gone: Kelvaroq goes back to its own folder
+        assert_eq!(kelvaroq_chosen(&two.replace("PICK", "cccccccccccc")), Some(PathBuf::from(r"C:\k\data")));
+        assert_eq!(kelvaroq_chosen("{}"), None);
+        assert_eq!(kelvaroq_chosen("not json"), None);
+    }
+
+    #[test]
+    fn the_yotikz_folder_saved_in_last_comes_first() {
+        let root = std::env::temp_dir().join(format!("gta6save-yotikz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let container = |v: &str| root.join(v).join("data").join(TITLE_ID).join("saves").join(VICTORY_USER).join(VICTORY_SCID).join("SARC0000~f3a9b4e1a0576c96");
+        std::fs::create_dir_all(container("yotikz-v2.13-windows-x64")).unwrap();
+        std::fs::create_dir_all(root.join("Yotikz-new").join("data")).unwrap();
+        std::fs::create_dir_all(root.join("something else").join("data")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::fs::create_dir_all(container("yotikz-v2.12-windows-x64")).unwrap();
+        let found = yotikz_folders(&[root.clone(), root.clone()]);
+        let _ = std::fs::remove_dir_all(&root);
+        let names = ["yotikz-v2.12-windows-x64", "yotikz-v2.13-windows-x64", "Yotikz-new"];
+        assert_eq!(found, names.map(|n| root.join(n).join("data")));
     }
 
     #[test]
