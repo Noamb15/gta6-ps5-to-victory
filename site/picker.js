@@ -5,7 +5,7 @@
     victory: ["Victory", "zip"], mandy: ["Mandy (Leonida launcher)", "zip"], vodka: ["VODKA"], larpcity: ["LarpCity"], minixs: ["MiniXS"],
     larpamd: ["larp-amd"], bogdy: ["victory-bogdy"], justcity: ["JustCity"], xmem: ["VIctory-xmem"], darner: ["Darner"], revictory: ["ReVIctory"],
     rdna3: ["ReVictory-RDNA3"], kestrel: ["kestrel-next"], rx580: ["victory-rx580"], leila: ["Leila"], revive: ["ReVive"],
-    vodkardna: ["vodka-rdna"], darlinglucia: ["DarlingLucia"], gimmzy: ["Gimmzy"], kelvaroq: ["Kelvaroq"], yotikz: ["yotikz"], other: ["another emulator"],
+    vodkardna: ["vodka-rdna"], darlinglucia: ["DarlingLucia"], gimmzy: ["Gimmzy"], kelvaroq: ["Kelvaroq"], yotikz: ["yotikz"], clancy: ["clancy-larp"], other: ["another emulator"],
   };
   const PLAYED = ["victory", "mandy", "vodka", "justcity"];
   const $ = (id) => document.getElementById(id);
@@ -80,7 +80,7 @@
     revictory: ["%LOCALAPPDATA%\\revictory\\data"], rdna3: ["%LOCALAPPDATA%\\larp\\data", "own"], kestrel: ["%LOCALAPPDATA%\\kestrel-next\\data", "own"], rx580: ["%LOCALAPPDATA%\\victory\\data"],
     leila: ["%LOCALAPPDATA%\\Leila\\data", "own"], revive: ["%LOCALAPPDATA%\\VictoryX\\game\\data"],
     vodkardna: ["%APPDATA%\\app.vglalala.vodka-rdna\\data"], darlinglucia: ["%LOCALAPPDATA%\\DarlingLucia\\data"], gimmzy: ["%LOCALAPPDATA%\\larp\\data", "own"],
-    kelvaroq: ["%LOCALAPPDATA%\\Kelvaroq\\data"], yotikz: ["", "own"],   // "": only beside its .exe
+    kelvaroq: ["%LOCALAPPDATA%\\Kelvaroq\\data"], yotikz: ["", "own", "Yotikz.exe"], clancy: ["", "own", "Clancy Launcher.exe"],   // "": only beside its .exe
   };
   const DRAG = "<code>7952987A</code>";
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -103,8 +103,8 @@
 
   // the steps that get a save out of its console or emulator, ending with the box it goes into
   function pathSteps(k) {
-    const [path, own] = DATA[k];
-    if (!path) return { h: `Open ${name(k)}'s <code>data</code> folder`, p: [`Open the folder ${name(k)} is in (the one with <code>Yotikz.exe</code>).`, "Open <code>data</code> there.", `<span class="soft">No <code>data</code> folder? Start the game in ${name(k)} once, then look again.</span>`] };
+    const [path, own, exe] = DATA[k];
+    if (!path) return { h: `Open ${name(k)}'s <code>data</code> folder`, p: [`Open the folder ${name(k)} is in (the one with <code>${exe}</code>).`, "Open <code>data</code> there.", `<span class="soft">No <code>data</code> folder? Start the game in ${name(k)} once, then look again.</span>`] };
     const lost = own ? `Windows can't find it? Open the folder ${name(k)} is in, then open <code>data</code> there.` : `Windows can't find it? Start the game in ${name(k)} once, then try again.`;
     return { h: `Open ${name(k)}'s <code>data</code> folder`, p: [`Hold the <kbd>Windows</kbd> key and press <kbd>R</kbd>. A small window opens.`, `Copy this and paste it there:<span class="path"><code>${esc(path)}</code><button type="button" class="small" data-copy="${esc(path)}">Copy</button></span>`, "Press <b>OK</b>. A folder opens.", `<span class="soft">${lost}</span>`], pic: PIC.run(path) };
   }
